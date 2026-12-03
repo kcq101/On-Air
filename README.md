@@ -12,9 +12,11 @@ Live at: https://kcq101.github.io/On-Air/
 | `styles.css` | Big, kid-friendly UI |
 | `app.js` | Screen flow: home → studio → 3-2-1 → record → review; settings form |
 | `settings.js` | Defaults, plus saving on the device (localStorage) |
-| `camera.js` | Front/back camera, mic, background removal (MediaPipe selfie segmenter) |
+| `camera.js` | Front/back camera, mic, background removal (MediaPipe selfie segmenter), shared MediaPipe loader |
 | `renderer.js` | Draws each frame (720×1280 tall or 1280×720 wide): format background → kid → format foreground |
 | `recorder.js` | MediaRecorder (MP4 H.264 when possible, otherwise WebM), save and share |
+| `faces.js` | Face tracking (MediaPipe Face Landmarker, up to 2 faces), only while a prop is on |
+| `props.js` | Face props (hats, glasses, masks, ears) drawn in code |
 | `audio.js` | Mixes mic + sound effects into the recording |
 | `gfx.js` | Shared drawing helpers |
 | `format-news.js` | News Desk show |
@@ -31,4 +33,5 @@ Live at: https://kcq101.github.io/On-Air/
 
 - `@mediapipe/tasks-vision@1.2.3` from jsDelivr (about 15 MB of WebAssembly)
 - The selfie segmenter model from Google's model storage, with a Hugging Face mirror as fallback
+- The face landmarker model (about 4 MB), loaded the first time a prop is used
 - The Oswald and Fredoka fonts from Google Fonts

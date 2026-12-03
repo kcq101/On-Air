@@ -278,6 +278,44 @@ button:active { filter: brightness(1.15); }
 }
 .status.error { top: 50%; bottom: auto; transform: translate(-50%, -50%); font-size: 20px; padding: 18px 22px; border: 2px solid var(--red); }
 
+/* ---------------- PROPS ---------------- */
+
+.fmt-btn.props-btn {
+  flex: 0 0 66px;
+  font-size: 30px;
+  background: #5b3fd1;
+}
+.fmt-btn.props-btn.active { background: #8a5cff; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.45), 0 0 18px rgba(138, 92, 255, 0.8); }
+.prop-tray {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 12px;
+  z-index: 3;
+  padding: 10px;
+  border-radius: 22px;
+  background: rgba(14, 8, 36, 0.88);
+}
+body.playing .prop-tray { bottom: calc(96px + env(safe-area-inset-bottom)); }
+.prop-list { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.prop-list::-webkit-scrollbar { display: none; }
+.prop-tile {
+  flex: none;
+  width: 74px;
+  height: 84px;
+  border: 3px solid transparent;
+  border-radius: 18px;
+  background: #2a1f5c;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.prop-tile span { font-size: 38px; line-height: 1; }
+.prop-tile small { font-size: 13px; font-weight: 500; opacity: 0.9; }
+.prop-tile.on { border-color: var(--yellow); background: #43308f; }
+
 /* ---------------- FREE PLAY ---------------- */
 
 body.playing .controls { display: none; }
@@ -437,6 +475,7 @@ legend { padding: 0 8px; font-size: 22px; font-weight: 700; }
   }
   .fmt-buttons { flex-direction: column; gap: 8px; }
   .fmt-btn { flex: none; height: 50px; font-size: 17px; border-radius: 16px; }
+  .fmt-btn.props-btn { flex: none; font-size: 24px; }
   .main-row {
     display: grid;
     grid-template-columns: 1fr 1fr;

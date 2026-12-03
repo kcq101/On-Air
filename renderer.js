@@ -1,17 +1,20 @@
 // renderer.js — draws every frame onto one canvas (that canvas IS the video), 720x1280 or 1280x720:
-//   1. format background  2. the kid (background removed)  3. format foreground (desk, graphics)
+//   1. format background  2. the kid (background removed)  3. face props  4. format foreground
 // The kid fills the whole picture, unless the show sets `camRect` (e.g. a webcam box).
 
 import { SHAPES, now } from './gfx.js';
+import { drawProps } from './props.js';
 
 export const FPS = 30;
 
 export class Renderer {
-  constructor(canvas, camera, remover) {
+  constructor(canvas, camera, remover, faces) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.camera = camera;
     this.remover = remover;
+    this.faces = faces;
+    this.prop = null; // id of the prop to draw on faces, or null
 
     this.person = document.createElement('canvas');
     this.pctx = this.person.getContext('2d');
@@ -49,6 +52,7 @@ export class Renderer {
     if (this.person.width !== this.cam.w) this.person.width = this.cam.w;
     if (this.person.height !== this.cam.h) this.person.height = this.cam.h;
     this.remover.setAspect(this.cam.w / this.cam.h);
+    if (this.faces) this.faces.setAspect(this.cam.w / this.cam.h);
   }
 
   start() {
@@ -96,6 +100,11 @@ export class Renderer {
         ctx.translate(cam.x, cam.y);
         this.drawVideo(ctx, cam.w, cam.h, cam.focusY);
         ctx.restore();
+      }
+      // Props ride on the kid's face (face tracking only runs while a prop is on).
+      if (this.prop && this.faces && this.faces.ready) {
+        this.faces.process((c, w, h) => this.drawVideo(c, w, h, cam.focusY), ts);
+        drawProps(ctx, this.prop, this.faces.list(ts), cam, t);
       }
     }
 

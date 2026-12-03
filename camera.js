@@ -25,6 +25,20 @@ const CAN_FILTER = (() => {
 
 const MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
+// MediaPipe is downloaded once and shared by the green screen and the face props.
+let visionPromise = null;
+export function loadVision() {
+  if (!visionPromise) {
+    visionPromise = (async () => {
+      const vision = await import(`${MP_BASE}/vision_bundle.mjs`);
+      const fileset = await vision.FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
+      return { vision, fileset };
+    })();
+    visionPromise.catch(() => { visionPromise = null; }); // allow a retry later
+  }
+  return visionPromise;
+}
+
 // ---------------------------------------------------------------- Camera
 
 export class Camera {
@@ -162,8 +176,9 @@ export class BackgroundRemover {
     if (this.loading) return this.loading;
     this.loading = (async () => {
       try {
-        this.vision = await import(`${MP_BASE}/vision_bundle.mjs`);
-        this.fileset = await this.vision.FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
+        const { vision, fileset } = await loadVision();
+        this.vision = vision;
+        this.fileset = fileset;
         this.model = await fetchFirst(MODEL_URLS);
         try {
           this.seg = await this.create('GPU');
@@ -269,7 +284,7 @@ export class BackgroundRemover {
   }
 }
 
-async function fetchFirst(urls) {
+export async function fetchFirst(urls) {
   let last;
   for (const url of urls) {
     try {

@@ -3,6 +3,8 @@
 import { loadSettings, saveSettings, resetSettings, getPath, setPath, MAX_HEADLINES } from './settings.js';
 import * as audio from './audio.js';
 import { Camera, BackgroundRemover } from './camera.js';
+import { FaceTracker } from './faces.js';
+import { PROPS } from './props.js';
 import { Renderer } from './renderer.js';
 import { Recorder, canRecord, describeType, makeFileName, canShareFile, shareFile, downloadFile } from './recorder.js';
 import { now } from './gfx.js';
@@ -10,7 +12,7 @@ import NewsDesk from './format-news.js';
 import VideoStar from './format-videostar.js';
 import LiveStream from './format-live.js';
 
-const APP_VERSION = 'v1.5';
+const APP_VERSION = 'v1.6';
 const MAX_SECONDS = 60;
 
 // Add new formats here as they're built.
@@ -23,7 +25,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let settings = loadSettings();
 const camera = new Camera($('#cam'));
 const remover = new BackgroundRemover();
-const renderer = new Renderer($('#out'), camera, remover);
+const faces = new FaceTracker();
+const renderer = new Renderer($('#out'), camera, remover, faces);
 
 let screen = 'home';
 let shape = settings.wide ? 'wide' : 'tall'; // tall = phone 9:16, wide = TV 16:9
@@ -38,6 +41,8 @@ let recStart = 0;
 let recTimer = 0;
 let take = null;     // { blob, file, url, kept, ... }
 let wakeLock = null;
+let propId = settings.prop || 'none';
+let trayTimer = 0;
 let playing = false;  // Free Play: show mode without recording
 let playIdle = 0;
 
@@ -159,9 +164,14 @@ async function openStudio(def) {
     if (!ok) toast("Green screen didn't load. Using the real background.", 4000);
   }
   clearStatus();
+
+  // Bring back the last prop, if any
+  renderer.prop = propId === 'none' ? null : propId;
+  if (renderer.prop) ensureFaces();
 }
 
 function closeStudio() {
+  toggleTray(false);
   exitPlay(true);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   session++;
@@ -196,9 +206,20 @@ function showCameraError(e) {
 }
 
 // The show's buttons appear in two places: under the preview, and floating in Free Play.
+// The 🎭 props button comes first in both.
 function buildFormatButtons() {
   for (const wrap of [$('#fmt-buttons'), $('#play-buttons')]) {
     wrap.innerHTML = '';
+    const pb = document.createElement('button');
+    pb.type = 'button';
+    pb.className = 'fmt-btn props-btn';
+    pb.textContent = '🎭';
+    pb.setAttribute('aria-label', 'Props');
+    pb.addEventListener('click', () => {
+      toggleTray();
+      if (playing) wakePlayUI();
+    });
+    wrap.appendChild(pb);
     for (const btn of fmt.buttons || []) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -219,8 +240,71 @@ function buildFormatButtons() {
 
 function refreshFormatButtons() {
   for (const b of document.querySelectorAll('.fmt-btn')) {
-    b.classList.toggle('on', !!(b._def.isOn && b._def.isOn()));
+    if (b._def) b.classList.toggle('on', !!(b._def.isOn && b._def.isOn()));
+    else b.classList.toggle('active', propId !== 'none');
   }
+}
+
+// ------------------------------------------------------------ props
+
+function buildPropTray() {
+  const list = $('#prop-list');
+  list.innerHTML = '';
+  for (const p of PROPS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'prop-tile';
+    b.dataset.id = p.id;
+    b.innerHTML = `<span>${p.emoji}</span><small>${p.name}</small>`;
+    b.addEventListener('click', () => {
+      setProp(p.id);
+      armTray();
+      if (playing) wakePlayUI();
+    });
+    list.appendChild(b);
+  }
+  refreshPropTray();
+}
+
+function refreshPropTray() {
+  for (const b of $('#prop-list').children) b.classList.toggle('on', b.dataset.id === propId);
+  refreshFormatButtons();
+}
+
+// open = true/false, or leave out to flip it. It closes by itself after a few seconds.
+function toggleTray(open) {
+  const tray = $('#prop-tray');
+  const show = open === undefined ? tray.classList.contains('hidden') : open;
+  tray.classList.toggle('hidden', !show);
+  clearTimeout(trayTimer);
+  if (show) armTray();
+}
+
+function armTray() {
+  clearTimeout(trayTimer);
+  trayTimer = setTimeout(() => toggleTray(false), 6000);
+}
+
+function setProp(id) {
+  propId = id;
+  settings.prop = id;
+  saveSettings(settings);
+  renderer.prop = id === 'none' ? null : id;
+  refreshPropTray();
+  if (renderer.prop) ensureFaces();
+}
+
+// Face tracking downloads once (about 4 MB), the first time a prop is used.
+async function ensureFaces() {
+  if (faces.ready) return true;
+  if (faces.failed) {
+    toast("Props aren't working on this phone 😢", 3000);
+    return false;
+  }
+  if (!faces.loading) toast('🎭 Getting the props ready…', 2500);
+  const ok = await faces.load();
+  if (!ok) toast("Props didn't load. Check the internet and try again.", 3500);
+  return ok;
 }
 
 // ------------------------------------------------------------ TV shape (widescreen)
@@ -292,7 +376,10 @@ function wakePlayUI() {
   const ui = $('#play-ui');
   ui.classList.remove('idle');
   clearTimeout(playIdle);
-  playIdle = setTimeout(() => ui.classList.add('idle'), 4000);
+  playIdle = setTimeout(() => {
+    ui.classList.add('idle');
+    toggleTray(false);
+  }, 4000);
 }
 
 // In Free Play, tapping the picture shows the buttons (or hides them if they're showing).
@@ -300,9 +387,10 @@ function onStageTap(e) {
   if (!playing) return;
   const ui = $('#play-ui');
   if (ui.classList.contains('idle')) { wakePlayUI(); return; }
-  if (!e.target.closest('button')) {
+  if (!e.target.closest('button') && !e.target.closest('#prop-tray')) {
     clearTimeout(playIdle);
     ui.classList.add('idle');
+    toggleTray(false);
   }
 }
 
@@ -425,6 +513,7 @@ async function stopRecording() {
 // ------------------------------------------------------------ review
 
 function showReview(result) {
+  toggleTray(false);
   renderer.stop();
   const file = new File([result.blob], makeFileName(fmtDef.id, result.ext), { type: result.mime });
   take = { ...result, file, url: URL.createObjectURL(result.blob), kept: false };
@@ -560,3 +649,4 @@ $('#btn-reset').addEventListener('click', onReset);
 $('#settings-form').addEventListener('input', onSettingsInput);
 
 buildHome();
+buildPropTray();
