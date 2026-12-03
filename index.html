@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#120a2e">
+  <title>On Air</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Oswald:wght@500;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Camera feed (hidden; we draw it onto the canvas) -->
+  <video id="cam" class="cam-feed" playsinline muted autoplay></video>
+
+  <!-- HOME -->
+  <section id="home" class="screen">
+    <div class="home-inner">
+      <div class="onair-sign"><span class="lamp"></span>ON AIR</div>
+      <p class="pick">Pick your show!</p>
+      <div id="show-list" class="show-list"></div>
+      <button id="btn-open-settings" class="btn-settings" type="button">⚙️ Settings</button>
+      <p id="version" class="version"></p>
+    </div>
+  </section>
+
+  <!-- STUDIO -->
+  <section id="studio" class="screen hidden">
+    <div class="stage">
+      <canvas id="out"></canvas>
+      <div id="rec-bar" class="rec-bar hidden"><div id="rec-fill"></div></div>
+      <div id="rec-pill" class="rec-pill hidden"><span class="dot"></span><span id="rec-time">0:00</span></div>
+      <div id="countdown" class="countdown hidden"></div>
+      <div id="status" class="status hidden"></div>
+    </div>
+    <div class="controls">
+      <div id="fmt-buttons" class="fmt-buttons"></div>
+      <div class="main-row">
+        <div class="ctl" id="ctl-home">
+          <button id="btn-home" class="round-btn" type="button" aria-label="Home">🏠</button>
+          <small>Home</small>
+        </div>
+        <div class="ctl">
+          <button id="btn-rec" class="rec-btn" type="button" aria-label="Record"><span></span></button>
+          <small id="rec-label">Record</small>
+        </div>
+        <div class="ctl" id="ctl-flip">
+          <button id="btn-flip" class="round-btn" type="button" aria-label="Flip camera">🔄</button>
+          <small>Flip</small>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- REVIEW -->
+  <section id="review" class="screen hidden">
+    <div class="stage">
+      <video id="playback" playsinline controls loop></video>
+    </div>
+    <p id="review-info" class="review-info"></p>
+    <div class="review-actions">
+      <button id="btn-share" class="big-btn blue" type="button"><span>📤</span>Share</button>
+      <button id="btn-save" class="big-btn green" type="button"><span>💾</span>Save</button>
+      <button id="btn-again" class="big-btn yellow" type="button"><span>🎬</span>New Take</button>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="settings" class="screen hidden">
+    <header class="settings-bar">
+      <button id="btn-settings-done" class="done-btn" type="button">⬅ Done</button>
+      <h2>Settings</h2>
+    </header>
+    <form id="settings-form" class="settings-form" autocomplete="off" onsubmit="return false">
+      <fieldset>
+        <legend>📺 News Desk</legend>
+        <label>Station name
+          <input name="news.station" maxlength="24" enterkeyhint="done">
+        </label>
+        <label>LIVE from…
+          <input name="news.location" maxlength="24" enterkeyhint="done">
+        </label>
+        <label>Reporter name
+          <input name="news.reporter" maxlength="28" enterkeyhint="done">
+        </label>
+        <label>Reporter title
+          <input name="news.reporterTitle" maxlength="32" enterkeyhint="done">
+        </label>
+        <label>Breaking news story
+          <input name="news.breaking" maxlength="60" enterkeyhint="done">
+        </label>
+        <label>Ticker headlines <em>(one per line, up to 12)</em>
+          <textarea name="news.headlines" data-list="1" rows="9"></textarea>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>🎛️ Studio</legend>
+        <label class="switch">
+          <input type="checkbox" name="bgRemoval">
+          <span>Magic green screen (removes the real background)</span>
+        </label>
+        <label class="switch">
+          <input type="checkbox" name="sounds">
+          <span>Sound effects</span>
+        </label>
+      </fieldset>
+      <button id="btn-reset" class="reset-btn" type="button">Reset to defaults</button>
+      <p class="fine">Everything stays on this phone. Nothing is uploaded.</p>
+    </form>
+  </section>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

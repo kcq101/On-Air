@@ -1,0 +1,32 @@
+# On Air
+
+A kids' video studio for phones. Pick a show, stand in front of the camera, and record a 60-second video with TV graphics baked in. Everything runs on the device: no accounts, no servers, no uploads.
+
+Live at: https://kcq101.github.io/On-Air/
+
+## Files
+
+| File | What it does |
+|---|---|
+| `index.html` | Screens and layout |
+| `styles.css` | Big, kid-friendly UI |
+| `app.js` | Screen flow: home → studio → 3-2-1 → record → review; settings form |
+| `settings.js` | Defaults, plus saving on the device (localStorage) |
+| `camera.js` | Front/back camera, mic, background removal (MediaPipe selfie segmenter) |
+| `renderer.js` | Draws each 720×1280 frame: format background → kid → format foreground |
+| `recorder.js` | MediaRecorder (MP4 H.264 when possible, otherwise WebM), save and share |
+| `audio.js` | Mixes mic + sound effects into the recording |
+| `gfx.js` | Shared drawing helpers |
+| `format-news.js` | News Desk show |
+
+## Adding a show format
+
+1. Create `format-<name>.js` that exports `{ id, name, emoji, color, create(settings, sfx) }`. The object that `create()` returns must provide `start(t)`, `onRecordStart(t)`, `drawBack(ctx, t)`, `drawFront(ctx, t)` and `buttons`. Use `format-news.js` as the template.
+2. In `app.js`, import it, add it to `FORMATS`, and remove it from `COMING_SOON`.
+3. If it has its own text, add defaults in `settings.js` and fields in the Settings form in `index.html`.
+
+## Dependencies (loaded from a CDN, cached after the first visit)
+
+- `@mediapipe/tasks-vision@1.2.3` from jsDelivr (about 15 MB of WebAssembly)
+- The selfie segmenter model from Google's model storage, with a Hugging Face mirror as fallback
+- The Oswald and Fredoka fonts from Google Fonts

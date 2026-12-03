@@ -1,0 +1,70 @@
+// settings.js — defaults + saving on this device (localStorage). Nothing leaves the phone.
+
+const KEY = 'onair.settings.v1';
+
+export const DEFAULTS = {
+  bgRemoval: true, // "magic green screen"
+  sounds: true,    // countdown beeps + show sound effects
+  news: {
+    station: 'ON AIR NEWS',
+    location: 'Phoenixville',
+    reporter: 'Super Reporter',
+    reporterTitle: 'Chief News Anchor',
+    breaking: 'Ice cream truck spotted on our street!',
+    headlines: [
+      'Local kid says broccoli is "not that bad"',
+      'Dog caught napping on the couch again',
+      'Scientists agree: bedtime is way too early',
+      'Pancakes for dinner? Experts say YES',
+      'Cat knocks cup off table for the 100th time',
+      'Weather today: 100% chance of fun',
+      'Lego found the hard way: with a bare foot',
+      'Family votes for extra recess, motion passes',
+    ],
+  },
+};
+
+export const MAX_HEADLINES = 12;
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+// Copy saved values over the defaults, keeping only keys/types we know about.
+function merge(base, saved) {
+  if (!isObj(saved)) return base;
+  for (const k of Object.keys(base)) {
+    const b = base[k];
+    const s = saved[k];
+    if (s === undefined) continue;
+    if (isObj(b)) merge(b, s);
+    else if (Array.isArray(b)) { if (Array.isArray(s)) base[k] = s.filter((x) => typeof x === 'string'); }
+    else if (typeof s === typeof b) base[k] = s;
+  }
+  return base;
+}
+
+export function loadSettings() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ }
+  return merge(clone(DEFAULTS), saved);
+}
+
+export function saveSettings(settings) {
+  try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* storage full or blocked */ }
+}
+
+export function resetSettings() {
+  try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+  return clone(DEFAULTS);
+}
+
+// Helpers for "news.station"-style paths used by the settings form.
+export function getPath(obj, path) {
+  return path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
+}
+export function setPath(obj, path, value) {
+  const keys = path.split('.');
+  const last = keys.pop();
+  const target = keys.reduce((o, k) => (o[k] = o[k] || {}), obj);
+  target[last] = value;
+}
