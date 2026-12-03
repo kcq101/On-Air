@@ -5,6 +5,7 @@ const KEY = 'onair.settings.v1';
 export const DEFAULTS = {
   bgRemoval: true, // "magic green screen"
   sounds: true,    // countdown beeps + show sound effects
+  wide: false,     // widescreen (16:9) for TVs; remembered between visits
   news: {
     station: 'ON AIR NEWS',
     location: 'Phoenixville',

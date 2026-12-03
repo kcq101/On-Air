@@ -1,29 +1,36 @@
-// renderer.js — draws every frame onto one 720x1280 canvas (that canvas IS the video):
+// renderer.js — draws every frame onto one canvas (that canvas IS the video), 720x1280 or 1280x720:
 //   1. format background  2. the kid (background removed)  3. format foreground (desk, graphics)
 
-import { W, H, now } from './gfx.js';
+import { SHAPES, now } from './gfx.js';
 
 export const FPS = 30;
 
 export class Renderer {
   constructor(canvas, camera, remover) {
     this.canvas = canvas;
-    canvas.width = W;
-    canvas.height = H;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.camera = camera;
     this.remover = remover;
 
     this.person = document.createElement('canvas');
-    this.person.width = W;
-    this.person.height = H;
     this.pctx = this.person.getContext('2d');
+    this.setShape('tall');
 
     this.format = null;
     this.bgRemoval = true;
     this.running = false;
     this.last = 0;
     this.loop = this.loop.bind(this);
+  }
+
+  // "tall" (720x1280) or "wide" (1280x720). Only change it when not recording.
+  setShape(name) {
+    const { w, h } = SHAPES[name];
+    this.shape = name;
+    this.w = w;
+    this.h = h;
+    this.canvas.width = this.person.width = w;
+    this.canvas.height = this.person.height = h;
   }
 
   setFormat(format) {
@@ -61,7 +68,7 @@ export class Renderer {
     const t = now();
 
     if (fmt) fmt.drawBack(ctx, t);
-    else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
+    else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, this.w, this.h); }
 
     if (this.camera.ready) {
       const r = this.remover;
@@ -70,14 +77,14 @@ export class Renderer {
         if (hasMask) this.drawPerson();
       } else {
         // No green screen (loading, turned off, or not supported): show the real camera.
-        this.drawVideo(ctx, W, H);
+        this.drawVideo(ctx, this.w, this.h);
       }
     }
 
     if (fmt) fmt.drawFront(ctx, t);
   }
 
-  // Draw the camera frame cropped to fill w x h (9:16), mirrored for the selfie camera.
+  // Draw the camera frame cropped to fill w x h, mirrored for the selfie camera.
   drawVideo(c, w, h) {
     const v = this.camera.video;
     const vw = v.videoWidth;
@@ -98,9 +105,9 @@ export class Renderer {
     p.globalCompositeOperation = 'copy';
     p.imageSmoothingEnabled = true;
     p.imageSmoothingQuality = 'high';
-    p.drawImage(this.remover.mask, 0, 0, W, H);
+    p.drawImage(this.remover.mask, 0, 0, this.w, this.h);
     p.globalCompositeOperation = 'source-in';
-    this.drawVideo(p, W, H);
+    this.drawVideo(p, this.w, this.h);
     p.globalCompositeOperation = 'source-over';
     this.ctx.drawImage(this.person, 0, 0);
   }

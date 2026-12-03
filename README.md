@@ -1,6 +1,6 @@
 # On Air
 
-A kids' video studio for phones. Pick a show, stand in front of the camera, and record a 60-second video with TV graphics baked in. Everything runs on the device: no accounts, no servers, no uploads.
+A kids' video studio for phones. Pick a show, stand in front of the camera, and record a 60-second video with TV graphics baked in, or use Free Play to run the show live (for example, mirrored to a TV). Shows come in two shapes: tall (9:16, phone) and wide (16:9, TV). Everything runs on the device: no accounts, no servers, no uploads.
 
 Live at: https://kcq101.github.io/On-Air/
 
@@ -13,7 +13,7 @@ Live at: https://kcq101.github.io/On-Air/
 | `app.js` | Screen flow: home → studio → 3-2-1 → record → review; settings form |
 | `settings.js` | Defaults, plus saving on the device (localStorage) |
 | `camera.js` | Front/back camera, mic, background removal (MediaPipe selfie segmenter) |
-| `renderer.js` | Draws each 720×1280 frame: format background → kid → format foreground |
+| `renderer.js` | Draws each frame (720×1280 tall or 1280×720 wide): format background → kid → format foreground |
 | `recorder.js` | MediaRecorder (MP4 H.264 when possible, otherwise WebM), save and share |
 | `audio.js` | Mixes mic + sound effects into the recording |
 | `gfx.js` | Shared drawing helpers |
@@ -22,7 +22,7 @@ Live at: https://kcq101.github.io/On-Air/
 
 ## Adding a show format
 
-1. Create `format-<name>.js` that exports `{ id, name, emoji, color, create(settings, sfx) }`. The object that `create()` returns must provide `start(t)`, `onRecordStart(t)`, `drawBack(ctx, t)`, `drawFront(ctx, t)` and `buttons`. Use `format-news.js` as the template.
+1. Create `format-<name>.js` that exports `{ id, name, emoji, color, create(settings, sfx, shape) }`. `shape` is `"tall"` or `"wide"`; keep a layout table for each (see `LAYOUTS` in `format-news.js`). The object that `create()` returns must provide `start(t)`, `onRecordStart(t)`, `drawBack(ctx, t)`, `drawFront(ctx, t)` and `buttons`. Use `format-news.js` as the template.
 2. In `app.js`, import it, add it to `FORMATS`, and remove it from `COMING_SOON`.
 3. If it has its own text, add defaults in `settings.js` and fields in the Settings form in `index.html`.
 

@@ -8,8 +8,8 @@ const MODEL_URLS = [
   'https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Square/resolve/main/selfie_segmenter.tflite',
 ];
 
-// Segmentation size (9:16). The model itself works at 256x256; asking for a 252x448 mask
-// keeps edges smooth (only ~2.9x stretch to 720x1280) while staying fast on phones.
+// Segmentation size (9:16; flipped to 448x252 for widescreen). The model itself works at 256x256;
+// a 252x448 mask keeps edges smooth (only ~2.9x stretch to 720x1280) while staying fast on phones.
 export const SEG_W = 252;
 export const SEG_H = 448;
 
@@ -139,6 +139,13 @@ export class BackgroundRemover {
     this.errors = 0;
   }
 
+  // Match the output shape: tall = 252x448, wide = 448x252.
+  setShape(wide) {
+    this.input.width = wide ? SEG_H : SEG_W;
+    this.input.height = wide ? SEG_W : SEG_H;
+    this.hasMask = false;
+  }
+
   resizeMask(w, h) {
     this.raw.width = this.mask.width = w;
     this.raw.height = this.mask.height = h;
@@ -190,7 +197,7 @@ export class BackgroundRemover {
     this.frame++;
     if (this.skip && this.frame % 2) return this.hasMask; // slow phone: segment every other frame
 
-    drawFrame(this.inCtx, SEG_W, SEG_H);
+    drawFrame(this.inCtx, this.input.width, this.input.height);
     const ts = Math.max(Math.round(nowMs), this.lastTs + 1);
     this.lastTs = ts;
     const t0 = performance.now();

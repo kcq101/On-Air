@@ -1,8 +1,10 @@
 // gfx.js — shared drawing helpers for show formats.
 
-// Output video size: portrait 9:16.
-export const W = 720;
-export const H = 1280;
+// Output video sizes. "tall" for phones (9:16), "wide" for TVs (16:9).
+export const SHAPES = {
+  tall: { w: 720, h: 1280 },
+  wide: { w: 1280, h: 720 },
+};
 
 export const TV_FONT = '"Oswald", "Arial Narrow", "Roboto Condensed", Impact, sans-serif';
 export const UI_FONT = '"Fredoka", "Nunito", system-ui, sans-serif';

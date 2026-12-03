@@ -46,7 +46,11 @@
           <button id="btn-home" class="round-btn" type="button" aria-label="Home">🏠</button>
           <small>Home</small>
         </div>
-        <div class="ctl">
+        <div class="ctl" id="ctl-wide">
+          <button id="btn-wide" class="round-btn" type="button" aria-label="Switch between TV and phone shape">📺</button>
+          <small id="wide-label">TV</small>
+        </div>
+        <div class="ctl" id="ctl-rec">
           <button id="btn-rec" class="rec-btn" type="button" aria-label="Record"><span></span></button>
           <small id="rec-label">Record</small>
         </div>
@@ -67,11 +71,13 @@
     <div class="stage">
       <video id="playback" playsinline controls loop></video>
     </div>
-    <p id="review-info" class="review-info"></p>
-    <div class="review-actions">
-      <button id="btn-share" class="big-btn blue" type="button"><span>📤</span>Share</button>
-      <button id="btn-save" class="big-btn green" type="button"><span>💾</span>Save</button>
-      <button id="btn-again" class="big-btn yellow" type="button"><span>🎬</span>New Take</button>
+    <div class="review-side">
+      <p id="review-info" class="review-info"></p>
+      <div class="review-actions">
+        <button id="btn-share" class="big-btn blue" type="button"><span>📤</span>Share</button>
+        <button id="btn-save" class="big-btn green" type="button"><span>💾</span>Save</button>
+        <button id="btn-again" class="big-btn yellow" type="button"><span>🎬</span>New Take</button>
+      </div>
     </div>
   </section>
 

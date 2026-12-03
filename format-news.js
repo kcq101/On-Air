@@ -1,15 +1,15 @@
 // format-news.js — NEWS DESK show format.
 //
-// Every format file exports { id, name, emoji, color, create(settings, sfx) }.
-// create() returns an object with:
+// Every format file exports { id, name, emoji, color, create(settings, sfx, shape) }.
+// shape is "tall" (720x1280 phone) or "wide" (1280x720 TV). create() returns an object with:
 //   start(t)          studio opened (play intro animations)
-//   onRecordStart(t)  countdown finished, recording begins (replay intro)
+//   onRecordStart(t)  the show starts: recording or Free Play (replay intro)
 //   drawBack(ctx, t)  everything BEHIND the kid
 //   drawFront(ctx, t) everything IN FRONT of the kid
-//   buttons           [{ id, emoji, label, isOn(), tap() }] shown under the preview
+//   buttons           [{ id, emoji, label, color?, isOn?(), tap() }] shown under the preview
 
 import {
-  W, H, clamp, lerp, easeOutCubic, easeOutBack, makeCanvas, rr, font, fitText,
+  clamp, lerp, easeOutCubic, easeOutBack, makeCanvas, rr, font, fitText,
   Toggle, seededRandom, now, MEASURE,
 } from './gfx.js';
 import { DEFAULTS } from './settings.js';
@@ -21,30 +21,56 @@ const OFFWHITE = '#f3f6ff';
 const GOLD = '#ffc93c';
 const CYAN = '#3fd0ff';
 
-// Layout (pixels on the 720x1280 video)
-const GLOBE = { x: 360, y: 450, r: 240 };
-const DESK_Y = 940;
-const LIVE = { x: 28, y: 52, w: 156, h: 62 };
-const FROM = { x: 28, y: 122, h: 54 };
-const LOWER_Y = 1012;
-const BREAK_Y = 1000;
-const TICKER = { y: 1196, h: 84, label: 168, speed: 120 };
+// Positions on the video. s = text/graphics scale for that shape.
+const LAYOUTS = {
+  tall: {
+    w: 720, h: 1280, s: 1,
+    globe: { x: 360, y: 450, r: 240 },
+    beams: { xs: [70, 650], to: 950 },
+    skyline: { base: 960, min: 70, range: 180, glowTop: 620 },
+    walls: { xs: [18, 610], y0: 230, rows: 5, dy: 112, w: 92, h: 100 },
+    deskY: 940,
+    live: { x: 28, y: 52 },
+    fromY: 122,
+    lowerY: 1012,
+    breakY: 1000,
+    ticker: { y: 1196, h: 84, label: 168, speed: 120 },
+    nameMax: 600, roleMax: 560, locMax: 520,
+  },
+  wide: {
+    w: 1280, h: 720, s: 0.8,
+    globe: { x: 640, y: 260, r: 190 },
+    beams: { xs: [150, 1130], to: 520 },
+    skyline: { base: 500, min: 50, range: 130, glowTop: 280 },
+    walls: { xs: [30, 136, 1052, 1158], y0: 120, rows: 3, dy: 104, w: 92, h: 92 },
+    deskY: 470,
+    live: { x: 28, y: 26 },
+    fromY: 84,
+    lowerY: 540,
+    breakY: 522,
+    ticker: { y: 654, h: 66, label: 150, speed: 140 },
+    nameMax: 700, roleMax: 640, locMax: 520,
+  },
+};
 
 export default {
   id: 'news',
   name: 'News Desk',
   emoji: '📺',
   color: '#2f7bff',
-  create(settings, sfx) {
-    return new NewsDesk(settings, sfx);
+  create(settings, sfx, shape = 'tall') {
+    return new NewsDesk(settings, sfx, LAYOUTS[shape] || LAYOUTS.tall);
   },
 };
 
 class NewsDesk {
-  constructor(settings, sfx) {
+  constructor(settings, sfx, L) {
     this.sfx = sfx;
-    this.bg = renderBackground();
-    this.desk = renderDesk();
+    this.L = L;
+    const scene = renderScene(L);
+    this.bgBack = scene.back;   // sky, beams, glow (globe spins in front of this)
+    this.bgFront = scene.front; // skyline + video walls
+    this.desk = renderDesk(L);
     this.title = new Toggle(1.0);
     this.lower = new Toggle(0.8);
     this.breaking = new Toggle(0.8);
@@ -67,6 +93,7 @@ class NewsDesk {
   }
 
   applySettings(settings) {
+    const { s } = this.L;
     const d = DEFAULTS.news;
     const n = { ...d, ...(settings.news || {}) };
     for (const k of ['station', 'location', 'reporter', 'reporterTitle', 'breaking']) {
@@ -74,29 +101,30 @@ class NewsDesk {
     }
 
     // "LIVE from PHOENIXVILLE"
-    font(MEASURE, 30, 500);
+    font(MEASURE, 30 * s, 500);
     this.fromLabelW = MEASURE.measureText('from ').width;
-    this.loc = fitText(n.location.toUpperCase(), 520 - this.fromLabelW, 38, 24);
-    this.fromW = 28 + this.fromLabelW + this.loc.width + 26;
+    this.loc = fitText(n.location.toUpperCase(), this.L.locMax * s - this.fromLabelW, 38 * s, 24 * s);
+    this.fromW = 28 * s + this.fromLabelW + this.loc.width + 26 * s;
 
     // Name plate
-    this.name = fitText(n.reporter.toUpperCase(), 600, 56, 32);
-    this.nameW = clamp(this.name.width + 96, 360, 700);
-    this.role = fitText(n.reporterTitle, 560, 32, 22, 500);
-    this.roleW = clamp(this.role.width + 84, 300, 660);
+    this.name = fitText(n.reporter.toUpperCase(), this.L.nameMax * s, 56 * s, 32 * s);
+    this.nameW = clamp(this.name.width + 96 * s, 360 * s, this.L.nameMax * s + 100);
+    this.role = fitText(n.reporterTitle, this.L.roleMax * s, 32 * s, 22 * s, 500);
+    this.roleW = clamp(this.role.width + 84 * s, 300 * s, this.L.roleMax * s + 100);
 
     // Breaking story
-    this.story = fitText(n.breaking, W - 64, 44, 26, 500);
+    this.story = fitText(n.breaking, this.L.w - 64 * s, 44 * s, 26 * s, 500);
 
     // Ticker
     const heads = (n.headlines && n.headlines.length ? n.headlines : d.headlines)
-      .map((s) => s.trim()).filter(Boolean);
-    font(MEASURE, 40, 500);
+      .map((x) => x.trim()).filter(Boolean);
+    this.tickFont = Math.round(40 * s);
+    font(MEASURE, this.tickFont, 500);
     this.items = heads.map((text) => ({ text, w: MEASURE.measureText(text).width }));
-    this.sepW = 64;
-    this.cycleW = this.items.reduce((s, it) => s + it.w + this.sepW, 0) || W;
+    this.sepW = 64 * s;
+    this.cycleW = this.items.reduce((sum, it) => sum + it.w + this.sepW, 0) || this.L.w;
 
-    this.bug = renderBug(n.station);
+    this.bug = renderBug(n.station, s);
   }
 
   start(t) {
@@ -126,15 +154,16 @@ class NewsDesk {
   // ------------------------------------------------------------ drawing
 
   drawBack(g, t) {
-    g.drawImage(this.bg, 0, 0);
-    drawGlobe(g, t);
+    g.drawImage(this.bgBack, 0, 0);
+    drawGlobe(g, t, this.L.globe);
+    g.drawImage(this.bgFront, 0, 0);
   }
 
   drawFront(g, t) {
     const dt = this.lastT == null ? 0 : clamp(t - this.lastT, 0, 0.1);
     this.lastT = t;
 
-    g.drawImage(this.desk, 0, DESK_Y);
+    g.drawImage(this.desk, 0, this.L.deskY);
     this.drawLower(g, t);
     this.drawBreaking(g, t);
     this.drawTicker(g, t, dt);
@@ -143,13 +172,17 @@ class NewsDesk {
     const f = t - this.flashT;
     if (f >= 0 && f < 0.35) {
       g.fillStyle = `rgba(255,255,255,${(1 - f / 0.35) * 0.6})`;
-      g.fillRect(0, 0, W, H);
+      g.fillRect(0, 0, this.L.w, this.L.h);
     }
   }
 
   drawTitle(g, t) {
     const p = this.title.value(t);
     if (p <= 0) return;
+    const { s, live, fromY, w: W } = this.L;
+    const liveW = 156 * s;
+    const liveH = 62 * s;
+    const fromH = 54 * s;
     const k1 = easeOutBack(clamp(p / 0.55, 0, 1));
     const k2 = easeOutCubic(clamp((p - 0.35) / 0.65, 0, 1));
     g.save();
@@ -157,49 +190,52 @@ class NewsDesk {
     g.textAlign = 'left';
 
     // ● LIVE
-    const x = lerp(-LIVE.w - 20, LIVE.x, k1);
-    rr(g, x, LIVE.y, LIVE.w, LIVE.h, 12);
+    const x = lerp(-liveW - 20, live.x, k1);
+    rr(g, x, live.y, liveW, liveH, 12 * s);
     g.fillStyle = RED;
     g.fill();
     const blink = Math.sin(t * 6) > -0.3 ? 1 : 0.25;
     g.fillStyle = `rgba(255,255,255,${blink})`;
     g.beginPath();
-    g.arc(x + 34, LIVE.y + LIVE.h / 2, 11, 0, Math.PI * 2);
+    g.arc(x + 34 * s, live.y + liveH / 2, 11 * s, 0, Math.PI * 2);
     g.fill();
-    font(g, 42, 700);
+    font(g, 42 * s, 700);
     g.fillStyle = WHITE;
-    g.fillText('LIVE', x + 58, LIVE.y + LIVE.h / 2 + 2);
+    g.fillText('LIVE', x + 58 * s, live.y + liveH / 2 + 2 * s);
 
     // from PHOENIXVILLE (wipes open)
     if (k2 > 0) {
       g.save();
       g.beginPath();
-      g.rect(FROM.x, FROM.y - 4, this.fromW * k2, FROM.h + 8);
+      g.rect(live.x, fromY - 4, this.fromW * k2, fromH + 8);
       g.clip();
-      rr(g, FROM.x, FROM.y, this.fromW, FROM.h, 10);
+      rr(g, live.x, fromY, this.fromW, fromH, 10 * s);
       g.fillStyle = 'rgba(8,24,70,0.9)';
       g.fill();
       g.fillStyle = GOLD;
-      g.fillRect(FROM.x, FROM.y, 8, FROM.h);
-      const cy = FROM.y + FROM.h / 2 + 2;
-      font(g, 30, 500);
+      g.fillRect(live.x, fromY, 8 * s, fromH);
+      const cy = fromY + fromH / 2 + 2 * s;
+      font(g, 30 * s, 500);
       g.fillStyle = GOLD;
-      g.fillText('from', FROM.x + 24, cy);
+      g.fillText('from', live.x + 24 * s, cy);
       font(g, this.loc.size, 700);
       g.fillStyle = WHITE;
-      g.fillText(this.loc.text, FROM.x + 24 + this.fromLabelW, cy);
+      g.fillText(this.loc.text, live.x + 24 * s + this.fromLabelW, cy);
       g.restore();
     }
 
     // Station logo, top right (fades in with the title)
     g.globalAlpha = clamp(p * 1.5, 0, 1);
-    g.drawImage(this.bug, W - this.bug.width - 24, LIVE.y);
+    g.drawImage(this.bug, W - this.bug.width - 24 * s, live.y);
     g.restore();
   }
 
   drawLower(g, t) {
     const p = this.lower.value(t);
     if (p <= 0) return;
+    const { s, lowerY } = this.L;
+    const nameH = 84 * s;
+    const roleH = 52 * s;
     const k1 = easeOutCubic(clamp(p / 0.7, 0, 1));
     const k2 = easeOutCubic(clamp((p - 0.25) / 0.75, 0, 1));
     g.save();
@@ -207,34 +243,37 @@ class NewsDesk {
     g.textAlign = 'left';
 
     // Role strip (drawn first so the name bar sits on top)
-    const y2 = LOWER_Y + 84;
+    const y2 = lowerY + nameH;
     const x2 = lerp(-this.roleW - 40, 0, k2);
-    slant(g, x2, y2, this.roleW, 52, 18);
+    slant(g, x2, y2, this.roleW, roleH, 18 * s);
     g.fillStyle = OFFWHITE;
     g.fill();
     font(g, this.role.size, 500);
     g.fillStyle = NAVY;
-    g.fillText(this.role.text, x2 + 40, y2 + 28);
+    g.fillText(this.role.text, x2 + 40 * s, y2 + roleH / 2 + 2 * s);
 
     // Name bar
     const x1 = lerp(-this.nameW - 40, 0, k1);
-    slant(g, x1, LOWER_Y, this.nameW, 84, 26);
-    const gr = g.createLinearGradient(0, LOWER_Y, 0, LOWER_Y + 84);
+    slant(g, x1, lowerY, this.nameW, nameH, 26 * s);
+    const gr = g.createLinearGradient(0, lowerY, 0, lowerY + nameH);
     gr.addColorStop(0, '#2a62e8');
     gr.addColorStop(1, '#0f2f8f');
     g.fillStyle = gr;
     g.fill();
     g.fillStyle = RED;
-    g.fillRect(x1, LOWER_Y, 18, 84);
+    g.fillRect(x1, lowerY, 18 * s, nameH);
     font(g, this.name.size, 700);
     g.fillStyle = WHITE;
-    g.fillText(this.name.text, x1 + 40, LOWER_Y + 45);
+    g.fillText(this.name.text, x1 + 40 * s, lowerY + nameH / 2 + 3 * s);
     g.restore();
   }
 
   drawBreaking(g, t) {
     const p = this.breaking.value(t);
     if (p <= 0) return;
+    const { s, breakY, w: W } = this.L;
+    const barH = 90 * s;
+    const storyH = 72 * s;
     const k1 = easeOutBack(clamp(p / 0.55, 0, 1));
     const k2 = easeOutCubic(clamp((p - 0.3) / 0.7, 0, 1));
     g.save();
@@ -242,53 +281,55 @@ class NewsDesk {
 
     // Headline bar slides down from behind the red bar
     if (k2 > 0) {
-      const hy = lerp(BREAK_Y + 20, BREAK_Y + 90, k2);
+      const hy = lerp(breakY + 20 * s, breakY + barH, k2);
       g.globalAlpha = clamp(k2 * 1.4, 0, 1);
       g.fillStyle = OFFWHITE;
-      g.fillRect(0, hy, W, 72);
+      g.fillRect(0, hy, W, storyH);
       g.fillStyle = GOLD;
-      g.fillRect(0, hy, 12, 72);
+      g.fillRect(0, hy, 12 * s, storyH);
       font(g, this.story.size, 500);
       g.fillStyle = NAVY;
       g.textAlign = 'left';
-      g.fillText(this.story.text, 32, hy + 38);
+      g.fillText(this.story.text, 32 * s, hy + storyH / 2 + 2 * s);
       g.globalAlpha = 1;
     }
 
     // Red BREAKING NEWS bar wipes in from the left
     g.save();
     g.beginPath();
-    g.rect(0, BREAK_Y, W * Math.max(0, k1), 90);
+    g.rect(0, breakY, W * Math.max(0, k1), barH);
     g.clip();
     g.fillStyle = RED;
-    g.fillRect(0, BREAK_Y, W, 90);
+    g.fillRect(0, breakY, W, barH);
     const pulse = 0.5 + 0.5 * Math.sin(t * 7);
     g.fillStyle = `rgba(255,90,90,${pulse * 0.35})`;
-    g.fillRect(0, BREAK_Y, W, 90);
+    g.fillRect(0, breakY, W, barH);
     // moving stripes
     g.fillStyle = 'rgba(255,255,255,0.08)';
-    const off = (t * 90) % 70;
-    for (let sx = -120 + off; sx < W + 60; sx += 70) {
+    const step = 70 * s;
+    const off = (t * 90 * s) % step;
+    for (let sx = -120 + off; sx < W + 60; sx += step) {
       g.beginPath();
-      g.moveTo(sx, BREAK_Y + 90);
-      g.lineTo(sx + 30, BREAK_Y + 90);
-      g.lineTo(sx + 70, BREAK_Y);
-      g.lineTo(sx + 40, BREAK_Y);
+      g.moveTo(sx, breakY + barH);
+      g.lineTo(sx + 30 * s, breakY + barH);
+      g.lineTo(sx + 70 * s, breakY);
+      g.lineTo(sx + 40 * s, breakY);
       g.closePath();
       g.fill();
     }
-    font(g, 66, 700);
+    font(g, 66 * s, 700);
     g.textAlign = 'center';
     g.fillStyle = 'rgba(0,0,0,0.25)';
-    g.fillText('BREAKING NEWS', W / 2 + 3, BREAK_Y + 50);
+    g.fillText('BREAKING NEWS', W / 2 + 3 * s, breakY + barH / 2 + 5 * s);
     g.fillStyle = WHITE;
-    g.fillText('BREAKING NEWS', W / 2, BREAK_Y + 47);
+    g.fillText('BREAKING NEWS', W / 2, breakY + barH / 2 + 2 * s);
     g.restore();
     g.restore();
   }
 
   drawTicker(g, t, dt) {
-    const { y, h, label: lw, speed } = TICKER;
+    const { s, w: W } = this.L;
+    const { y, h, label: lw, speed } = this.L.ticker;
     g.save();
     g.textBaseline = 'middle';
     g.textAlign = 'left';
@@ -296,7 +337,7 @@ class NewsDesk {
     g.fillStyle = OFFWHITE;
     g.fillRect(0, y, W, h);
     g.fillStyle = RED;
-    g.fillRect(0, y - 5, W, 5);
+    g.fillRect(0, y - 5 * s, W, 5 * s);
 
     // scrolling headlines
     this.tickX -= speed * dt;
@@ -304,14 +345,15 @@ class NewsDesk {
     g.beginPath();
     g.rect(lw, y, W - lw, h);
     g.clip();
-    font(g, 40, 500);
-    let x = lw + 24 + this.tickX;
+    font(g, this.tickFont, 500);
+    let x = lw + 24 * s + this.tickX;
     const n = this.items.length;
+    const d = 9 * s;
     for (let i = 0; n && x < W && i < 200; i++) {
       const it = this.items[i % n];
       if (x + it.w > lw) {
         g.fillStyle = NAVY;
-        g.fillText(it.text, x, y + h / 2 + 2);
+        g.fillText(it.text, x, y + h / 2 + 2 * s);
       }
       x += it.w;
       // separator diamond
@@ -319,10 +361,10 @@ class NewsDesk {
       const cy = y + h / 2;
       g.fillStyle = RED;
       g.beginPath();
-      g.moveTo(cx, cy - 9);
-      g.lineTo(cx + 9, cy);
-      g.lineTo(cx, cy + 9);
-      g.lineTo(cx - 9, cy);
+      g.moveTo(cx, cy - d);
+      g.lineTo(cx + d, cy);
+      g.lineTo(cx, cy + d);
+      g.lineTo(cx - d, cy);
       g.closePath();
       g.fill();
       x += this.sepW;
@@ -334,18 +376,18 @@ class NewsDesk {
     g.fillStyle = RED;
     g.fillRect(0, y, lw, h);
     g.fillStyle = 'rgba(0,0,0,0.2)';
-    g.fillRect(0, y + 54, lw, h - 54);
+    g.fillRect(0, y + h * 0.643, lw, h * 0.357);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = WHITE;
-    font(g, 40, 700);
-    g.fillText('NEWS', lw / 2, y + 28);
+    font(g, 40 * s, 700);
+    g.fillText('NEWS', lw / 2, y + h * 0.333);
     if (t - this.clockAt > 1) {
       this.clockAt = t;
       this.clock = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     }
-    font(g, 22, 500);
-    g.fillText(this.clock, lw / 2, y + 70);
+    font(g, 22 * s, 500);
+    g.fillText(this.clock, lw / 2, y + h * 0.833);
     g.restore();
   }
 }
@@ -362,8 +404,7 @@ function slant(g, x, y, w, h, s) {
   g.closePath();
 }
 
-function drawGlobe(g, t) {
-  const { x, y, r } = GLOBE;
+function drawGlobe(g, t, { x, y, r }) {
   g.save();
   g.lineWidth = 2;
   g.strokeStyle = 'rgba(150,205,255,0.32)';
@@ -387,13 +428,15 @@ function drawGlobe(g, t) {
   g.restore();
 }
 
-function renderBackground() {
-  const c = makeCanvas(W, H);
-  const g = c.getContext('2d');
+// Two layers so the spinning globe sits between the sky and the city/video walls.
+function renderScene(L) {
+  const { w: W, h: H } = L;
+  const back = makeCanvas(W, H);
+  let g = back.getContext('2d');
   const rnd = seededRandom(7);
 
   // Night-blue studio
-  let gr = g.createLinearGradient(0, 0, 0, H);
+  const gr = g.createLinearGradient(0, 0, 0, H);
   gr.addColorStop(0, '#050d2b');
   gr.addColorStop(0.45, '#0c2766');
   gr.addColorStop(1, '#06123a');
@@ -403,23 +446,26 @@ function renderBackground() {
   // Spotlight beams
   g.save();
   g.globalCompositeOperation = 'lighter';
-  for (const [x0, dir] of [[70, 1], [650, -1]]) {
-    const b = g.createLinearGradient(x0, 0, x0 + dir * 200, 950);
+  L.beams.xs.forEach((x0, i) => {
+    const dir = i === 0 ? 1 : -1;
+    const to = L.beams.to;
+    const b = g.createLinearGradient(x0, 0, x0 + dir * 200, to);
     b.addColorStop(0, 'rgba(140,190,255,0.20)');
     b.addColorStop(1, 'rgba(140,190,255,0)');
     g.fillStyle = b;
     g.beginPath();
     g.moveTo(x0 - 30, 0);
     g.lineTo(x0 + 30, 0);
-    g.lineTo(x0 + dir * 420, 950);
-    g.lineTo(x0 + dir * 120, 950);
+    g.lineTo(x0 + dir * 420, to);
+    g.lineTo(x0 + dir * 120, to);
     g.closePath();
     g.fill();
-  }
+  });
   g.restore();
 
   // Glow behind the globe
-  const glow = g.createRadialGradient(GLOBE.x, GLOBE.y, 30, GLOBE.x, GLOBE.y, 400);
+  const { x: gx, y: gy, r: gr0 } = L.globe;
+  const glow = g.createRadialGradient(gx, gy, 30, gx, gy, gr0 * 1.65);
   glow.addColorStop(0, 'rgba(60,150,255,0.55)');
   glow.addColorStop(0.5, 'rgba(30,90,220,0.22)');
   glow.addColorStop(1, 'rgba(20,60,180,0)');
@@ -427,24 +473,27 @@ function renderBackground() {
   g.fillRect(0, 0, W, H);
 
   // Sunset over the city
-  const hz = g.createLinearGradient(0, 620, 0, 960);
+  const sk = L.skyline;
+  const hz = g.createLinearGradient(0, sk.glowTop, 0, sk.base);
   hz.addColorStop(0, 'rgba(255,120,80,0)');
   hz.addColorStop(0.7, 'rgba(255,140,90,0.30)');
   hz.addColorStop(1, 'rgba(255,190,120,0.5)');
   g.fillStyle = hz;
-  g.fillRect(0, 620, W, 340);
+  g.fillRect(0, sk.glowTop, W, sk.base - sk.glowTop);
 
-  // Skyline with lit windows
+  // ---- front layer: skyline + video walls
+  const front = makeCanvas(W, H);
+  g = front.getContext('2d');
   let x = -10;
   while (x < W) {
     const bw = 44 + rnd() * 70;
-    const bh = 70 + rnd() * 180;
-    const top = 960 - bh;
+    const bh = sk.min + rnd() * sk.range;
+    const top = sk.base - bh;
     g.fillStyle = rnd() < 0.5 ? '#0a1640' : '#0d1c4d';
     g.fillRect(x, top, bw, bh);
     if (rnd() < 0.25) g.fillRect(x + bw / 2 - 2, top - 30, 4, 30); // antenna
     g.fillStyle = 'rgba(255,215,120,0.75)';
-    for (let wy = top + 12; wy < 950; wy += 18) {
+    for (let wy = top + 12; wy < sk.base - 10; wy += 18) {
       for (let wx = x + 7; wx < x + bw - 10; wx += 14) {
         if (rnd() < 0.3) g.fillRect(wx, wy, 6, 9);
       }
@@ -452,28 +501,29 @@ function renderBackground() {
     x += bw + 4;
   }
 
-  // Video walls on both sides
-  for (const wx of [18, W - 18 - 92]) {
-    for (let r = 0; r < 5; r++) {
-      const wy = 230 + r * 112;
+  const wl = L.walls;
+  for (const wx of wl.xs) {
+    for (let r = 0; r < wl.rows; r++) {
+      const wy = wl.y0 + r * wl.dy;
       const hue = 195 + rnd() * 45;
       g.fillStyle = `hsl(${hue}, 80%, ${22 + rnd() * 20}%)`;
-      rr(g, wx, wy, 92, 100, 10);
+      rr(g, wx, wy, wl.w, wl.h, 10);
       g.fill();
       g.fillStyle = 'rgba(255,255,255,0.08)';
-      rr(g, wx + 6, wy + 6, 80, 32, 6);
+      rr(g, wx + 6, wy + 6, wl.w - 12, wl.h * 0.32, 6);
       g.fill();
       g.strokeStyle = 'rgba(120,180,255,0.45)';
       g.lineWidth = 2;
-      rr(g, wx, wy, 92, 100, 10);
+      rr(g, wx, wy, wl.w, wl.h, 10);
       g.stroke();
     }
   }
-  return c;
+  return { back, front };
 }
 
-function renderDesk() {
-  const h = H - DESK_Y;
+function renderDesk(L) {
+  const { w: W, h: H, deskY } = L;
+  const h = H - deskY;
   const c = makeCanvas(W, h);
   const g = c.getContext('2d');
 
@@ -493,10 +543,10 @@ function renderDesk() {
   // Panel seams
   g.strokeStyle = 'rgba(255,255,255,0.10)';
   g.lineWidth = 3;
-  for (const px of [150, 290, 430, 570]) {
+  for (const f of [0.21, 0.4, 0.6, 0.79]) {
     g.beginPath();
-    g.moveTo(px, 60);
-    g.lineTo(px, h);
+    g.moveTo(W * f, 60);
+    g.lineTo(W * f, h);
     g.stroke();
   }
 
@@ -527,24 +577,24 @@ function renderDesk() {
   return c;
 }
 
-function renderBug(station) {
-  const f = fitText(station.toUpperCase(), 240, 34, 20, 700);
-  const w = Math.ceil(f.width + 44);
-  const h = 62;
+function renderBug(station, s) {
+  const f = fitText(station.toUpperCase(), 240 * s, 34 * s, 20 * s, 700);
+  const w = Math.ceil(f.width + 44 * s);
+  const h = Math.round(62 * s);
   const c = makeCanvas(w, h);
   const g = c.getContext('2d');
-  rr(g, 2, 2, w - 4, h - 4, 12);
+  rr(g, 2, 2, w - 4, h - 4, 12 * s);
   g.fillStyle = 'rgba(8,24,70,0.85)';
   g.fill();
   g.lineWidth = 3;
   g.strokeStyle = 'rgba(255,255,255,0.9)';
   g.stroke();
   g.fillStyle = RED;
-  g.fillRect(16, h - 15, w - 32, 4);
+  g.fillRect(16 * s, h - 15 * s, w - 32 * s, 4 * s);
   font(g, f.size, 700);
   g.fillStyle = WHITE;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(f.text, w / 2, h / 2 - 3);
+  g.fillText(f.text, w / 2, h / 2 - 3 * s);
   return c;
 }

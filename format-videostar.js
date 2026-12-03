@@ -1,8 +1,8 @@
 // format-videostar.js — VIDEO STAR show format (a parody video channel).
-// Same interface as format-news.js: { id, name, emoji, color, create(settings, sfx) }.
+// Same interface as format-news.js: { id, name, emoji, color, create(settings, sfx, shape) }.
 
 import {
-  W, H, UI_FONT, clamp, easeOutCubic, easeOutBack, makeCanvas, rr, font, fitText, wrapText,
+  UI_FONT, clamp, easeOutCubic, easeOutBack, makeCanvas, rr, font, fitText, wrapText,
   emojiSprite, seededRandom, now,
 } from './gfx.js';
 import { DEFAULTS } from './settings.js';
@@ -12,15 +12,51 @@ const PURPLE = '#7b2ff7';
 const YELLOW = '#ffd23f';
 const WHITE = '#ffffff';
 const CONFETTI = ['#ff2e88', '#ffd23f', '#3fd0ff', '#7bff6a', '#ffffff', '#b26bff'];
-
-// Layout (pixels on the 720x1280 video)
-const TOP = { x: 20, y: 36, w: 680, h: 120 };
-const AVATAR = { x: 88, y: 96, r: 46 };
-const SUB_BTN = { cx: 584, cy: 96, w: 210, h: 70 };
-const COMMENTS = { x: 20, maxW: 460, bottom: 1176, top: 700 };
-const REACT = { x: 630, y: 1170 };
-const BAR_Y = 1250;
 const SHOW_SECONDS = 60;
+
+// Positions on the video. s = text/graphics scale for that shape.
+const LAYOUTS = {
+  tall: {
+    w: 720, h: 1280, s: 1,
+    top: { x: 20, y: 36, w: 680, h: 120 },
+    avatar: { x: 88, y: 96, r: 46 },
+    nameX: 152, nameY: 80, subsY: 124, nameMax: 300,
+    subBtn: { cx: 584, cy: 96, w: 210, h: 70 },
+    comments: { x: 20, maxW: 460, bottom: 1176, top: 700 },
+    react: { x: 630, y: 1170, spread: 70, speed: 1 },
+    barY: 1250,
+    bannerY: 330, bannerMax: 600,
+    room: {
+      ring: { x: 360, y: 480, r: 255 },
+      heart: { x: 100, y: 360, size: 70 },
+      star: { x: 630, y: 350, r: 58 },
+      lights: { end: 196, mid: 270 },
+      toys: { x: 0, y: 640, w: 170 },
+      books: { x: 550, y: 720, w: 170 },
+      floorY: 1040,
+    },
+  },
+  wide: {
+    w: 1280, h: 720, s: 0.85,
+    top: { x: 20, y: 18, w: 620, h: 104 },
+    avatar: { x: 74, y: 70, r: 40 },
+    nameX: 128, nameY: 54, subsY: 93, nameMax: 290,
+    subBtn: { cx: 538, cy: 70, w: 180, h: 60 },
+    comments: { x: 872, maxW: 388, bottom: 650, top: 150 },
+    react: { x: 120, y: 650, spread: 90, speed: 0.75 },
+    barY: 698,
+    bannerY: 240, bannerMax: 720,
+    room: {
+      ring: { x: 640, y: 330, r: 225 },
+      heart: { x: 200, y: 250, size: 60 },
+      star: { x: 1120, y: 92, r: 48 },
+      lights: { end: 150, mid: 205 },
+      toys: { x: 0, y: 450, w: 230 },
+      books: { x: 1060, y: 330, w: 220 },
+      floorY: 560,
+    },
+  },
+};
 
 // Subscribers grow from 1,000 to 1,000,000 in about 52 seconds (one recording), with parties
 // along the way. In Free Play it keeps going, more slowly, all the way to 1 BILLION.
@@ -44,15 +80,16 @@ export default {
   name: 'Video Star',
   emoji: '⭐',
   color: '#ff2e88',
-  create(settings, sfx) {
-    return new VideoStar(settings, sfx);
+  create(settings, sfx, shape = 'tall') {
+    return new VideoStar(settings, sfx, LAYOUTS[shape] || LAYOUTS.tall);
   },
 };
 
 class VideoStar {
-  constructor(settings, sfx) {
+  constructor(settings, sfx, L) {
     this.sfx = sfx;
-    this.bg = renderRoom();
+    this.L = L;
+    this.bg = renderRoom(L);
     this.sprites = { thumb: emojiSprite('👍'), heart: emojiSprite('❤️'), laugh: emojiSprite('😂'), star: emojiSprite('⭐') };
     this.applySettings(settings);
     this.reset(now());
@@ -64,18 +101,22 @@ class VideoStar {
   }
 
   applySettings(settings) {
+    const { s, nameMax, subBtn } = this.L;
     const d = DEFAULTS.star;
-    const s = { ...d, ...(settings.star || {}) };
-    const channel = String(s.channel || '').trim() || d.channel;
-    this.channel = fitText(channel, 300, 40, 26, 700, UI_FONT);
+    const st = { ...d, ...(settings.star || {}) };
+    const channel = String(st.channel || '').trim() || d.channel;
+    this.channel = fitText(channel, nameMax, 40 * s, 26 * s, 700, UI_FONT);
     this.initial = (Array.from(channel)[0] || '★').toUpperCase();
     const clean = (list, fallback) => {
       const out = (Array.isArray(list) ? list : []).map((x) => String(x).trim()).filter(Boolean);
       return out.length ? out : fallback;
     };
-    this.names = clean(s.commenters, d.commenters);
-    this.lines = clean(s.comments, d.comments);
-    this.subFit = { on: fitText('SUBSCRIBED ✓', SUB_BTN.w - 28, 28, 18, 700, UI_FONT), off: fitText('SUBSCRIBE', SUB_BTN.w - 28, 30, 18, 700, UI_FONT) };
+    this.names = clean(st.commenters, d.commenters);
+    this.lines = clean(st.comments, d.comments);
+    this.subFit = {
+      on: fitText('SUBSCRIBED ✓', subBtn.w - 28 * s, 28 * s, 16 * s, 700, UI_FONT),
+      off: fitText('SUBSCRIBE', subBtn.w - 28 * s, 30 * s, 16 * s, 700, UI_FONT),
+    };
   }
 
   reset(t) {
@@ -104,8 +145,8 @@ class VideoStar {
     const t = now();
     this.subPopT = t;
     this.subscribedUntil = t + 2.5;
-    this.subs *= 1.3;
-    this.burst(SUB_BTN.cx, SUB_BTN.cy, 45, t, false);
+    this.subs = Math.min(this.subs * 1.3, MAX_SUBS);
+    this.burst(this.L.subBtn.cx, this.L.subBtn.cy, 45, t, false);
     this.sfx && this.sfx.ding();
   }
 
@@ -142,29 +183,30 @@ class VideoStar {
 
     this.reactions = this.reactions.filter((r) => t - r.born < r.life);
     for (const c of this.confetti) {
-      c.vy += 900 * dt;
+      c.vy += 900 * this.L.s * dt;
       c.vx *= 1 - 0.6 * dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
       c.rot += c.vr * dt;
     }
-    this.confetti = this.confetti.filter((c) => t - c.born < c.life && c.y < H + 40);
+    this.confetti = this.confetti.filter((c) => t - c.born < c.life && c.y < this.L.h + 40);
   }
 
   celebrate(label, t) {
     this.banner = { text: `🎉 ${label} SUBSCRIBERS! 🎉`, born: t };
-    this.burst(W / 2, 330, 90, t, true);
+    this.burst(this.L.w / 2, this.L.bannerY, 90, t, true);
     this.sfx && this.sfx.fanfare();
   }
 
   burst(x, y, count, t, wide) {
+    const { s } = this.L;
     for (let i = 0; i < count; i++) {
       const a = -Math.PI / 2 + (Math.random() - 0.5) * (wide ? 2.8 : 2.2);
-      const sp = 300 + Math.random() * (wide ? 700 : 500);
+      const sp = (300 + Math.random() * (wide ? 700 : 500)) * s;
       this.confetti.push({
         x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
         rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14,
-        w: 10 + Math.random() * 8, h: 16 + Math.random() * 10,
+        w: (10 + Math.random() * 8) * s, h: (16 + Math.random() * 10) * s,
         color: CONFETTI[i % CONFETTI.length], born: t, life: 1.8 + Math.random() * 0.8,
       });
     }
@@ -172,31 +214,34 @@ class VideoStar {
   }
 
   spawnReaction(t, kind, big = false) {
+    const { react, s } = this.L;
     const pool = ['thumb', 'heart', 'heart', 'thumb', 'laugh', 'star'];
     const k = kind || pool[Math.floor(Math.random() * pool.length)];
     this.reactions.push({
       sprite: this.sprites[k],
       born: t,
       life: 2.4 + Math.random() * 0.6,
-      x0: REACT.x + (Math.random() - 0.5) * (big ? 120 : 70),
-      speed: 230 + Math.random() * 120,
-      amp: 14 + Math.random() * 22,
+      x0: react.x + (Math.random() - 0.5) * react.spread * (big ? 1.7 : 1),
+      speed: (230 + Math.random() * 120) * react.speed,
+      amp: (14 + Math.random() * 22) * s,
       phase: Math.random() * 6.28,
-      size: (big ? 84 : 64) + Math.random() * 22,
+      size: ((big ? 84 : 64) + Math.random() * 22) * s,
     });
   }
 
   addComment(t) {
+    const { s, comments } = this.L;
     const name = pickFresh(this.names, this.recentNames, 3);
     let text;
     if (/dog|pup/i.test(name)) text = DOG_LINES[Math.floor(Math.random() * DOG_LINES.length)];
     else if (/cat|kitt/i.test(name)) text = CAT_LINES[Math.floor(Math.random() * CAT_LINES.length)];
     else text = pickFresh(this.lines, this.recentLines, 4);
 
-    const nameFit = fitText(name, 300, 24, 18, 700, UI_FONT);
-    const wrap = wrapText(text, 340, 28, 2, 500, UI_FONT);
-    const w = Math.min(COMMENTS.maxW, Math.max(nameFit.width, wrap.width) + 104);
-    const h = 54 + wrap.lines.length * 34;
+    const textMax = comments.maxW - 120 * s;
+    const nameFit = fitText(name, textMax, 24 * s, 18 * s, 700, UI_FONT);
+    const wrap = wrapText(text, textMax, 28 * s, 2, 500, UI_FONT);
+    const w = Math.min(comments.maxW, Math.max(nameFit.width, wrap.width) + 104 * s);
+    const h = (54 + wrap.lines.length * 34) * s;
     this.comments.push({
       name: nameFit, lines: wrap.lines, w, h, born: t,
       color: colorFor(name), initial: (Array.from(name)[0] || '?').toUpperCase(),
@@ -221,63 +266,65 @@ class VideoStar {
   }
 
   drawTopBar(g, t) {
+    const { s, top, avatar: av, nameX, nameY, subsY, nameMax } = this.L;
     g.save();
-    rr(g, TOP.x, TOP.y, TOP.w, TOP.h, 30);
+    rr(g, top.x, top.y, top.w, top.h, 30 * s);
     g.fillStyle = 'rgba(15,5,35,0.62)';
     g.fill();
 
     // Avatar with a gradient ring
-    const ring = g.createLinearGradient(AVATAR.x - 50, AVATAR.y - 50, AVATAR.x + 50, AVATAR.y + 50);
+    const ring = g.createLinearGradient(av.x - av.r, av.y - av.r, av.x + av.r, av.y + av.r);
     ring.addColorStop(0, PINK);
     ring.addColorStop(1, YELLOW);
     g.fillStyle = ring;
     g.beginPath();
-    g.arc(AVATAR.x, AVATAR.y, AVATAR.r, 0, Math.PI * 2);
+    g.arc(av.x, av.y, av.r, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = PURPLE;
     g.beginPath();
-    g.arc(AVATAR.x, AVATAR.y, AVATAR.r - 6, 0, Math.PI * 2);
+    g.arc(av.x, av.y, av.r - 6 * s, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = WHITE;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    font(g, 44, 700, UI_FONT);
-    g.fillText(this.initial, AVATAR.x, AVATAR.y + 2);
+    font(g, 44 * s, 700, UI_FONT);
+    g.fillText(this.initial, av.x, av.y + 2 * s);
 
     // Channel name + subscribers
     g.textAlign = 'left';
     font(g, this.channel.size, 700, UI_FONT);
-    g.fillText(this.channel.text, 152, 80);
+    g.fillText(this.channel.text, nameX, nameY);
     const subText = `${Math.floor(this.subs).toLocaleString('en-US')} subscribers`;
-    font(g, 26, 500, UI_FONT);
+    font(g, 26 * s, 500, UI_FONT);
     const tw = g.measureText(subText).width;
-    if (tw > 300) font(g, Math.floor((26 * 300) / tw), 500, UI_FONT); // big numbers: shrink to fit
+    if (tw > nameMax) font(g, Math.floor((26 * s * nameMax) / tw), 500, UI_FONT); // big numbers: shrink
     g.fillStyle = 'rgba(255,255,255,0.82)';
-    g.fillText(subText, 152, 124);
+    g.fillText(subText, nameX, subsY);
 
     this.drawSubButton(g, t);
     g.restore();
   }
 
   drawSubButton(g, t) {
+    const { s, subBtn } = this.L;
     const age = t - this.subPopT;
     const subscribed = t < this.subscribedUntil;
-    let s = 1 + 0.035 * Math.sin(t * 4); // gentle "tap me" pulse
-    if (age >= 0 && age < 1.2) s = 1 + 0.32 * Math.exp(-age * 6) * Math.cos(age * 20);
-    const { cx, cy, w, h } = SUB_BTN;
+    let k = 1 + 0.035 * Math.sin(t * 4); // gentle "tap me" pulse
+    if (age >= 0 && age < 1.2) k = 1 + 0.32 * Math.exp(-age * 6) * Math.cos(age * 20);
+    const { cx, cy, w, h } = subBtn;
 
     // Ring burst on tap
     if (age >= 0 && age < 0.5) {
       g.strokeStyle = `rgba(255,210,63,${1 - age / 0.5})`;
-      g.lineWidth = 6;
+      g.lineWidth = 6 * s;
       g.beginPath();
-      g.arc(cx, cy, 50 + age * 260, 0, Math.PI * 2);
+      g.arc(cx, cy, (50 + age * 260) * s, 0, Math.PI * 2);
       g.stroke();
     }
 
     g.save();
     g.translate(cx, cy);
-    g.scale(s, s);
+    g.scale(k, k);
     rr(g, -w / 2, -h / 2, w, h, h / 2);
     g.fillStyle = subscribed ? '#4b4660' : PINK;
     g.fill();
@@ -291,112 +338,120 @@ class VideoStar {
     g.fillStyle = WHITE;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(f.text, 0, 2);
+    g.fillText(f.text, 0, 2 * s);
     g.restore();
   }
 
   drawComments(g, t) {
     const list = this.comments;
     if (!list.length) return;
+    const { s, comments: C } = this.L;
+    const gap = 12 * s;
     const newest = list[list.length - 1];
     const p = easeOutCubic(clamp((t - newest.born) / 0.35, 0, 1));
     // The whole stack slides up as the newest comment arrives.
-    let bottom = COMMENTS.bottom + (1 - p) * (newest.h + 12);
+    let bottom = C.bottom + (1 - p) * (newest.h + gap);
+    const fade = 70 * s;
     g.save();
     for (let i = list.length - 1; i >= 0; i--) {
       const c = list[i];
       const top = bottom - c.h;
       let alpha = i === list.length - 1 ? p : 1;
-      alpha *= clamp((top - (COMMENTS.top - 70)) / 70, 0, 1); // fade out at the top
-      if (alpha > 0.01) this.drawComment(g, c, COMMENTS.x, top, alpha);
-      bottom = top - 12;
-      if (bottom < COMMENTS.top - 80) break;
+      alpha *= clamp((top - (C.top - fade)) / fade, 0, 1); // fade out at the top
+      if (alpha > 0.01) this.drawComment(g, c, C.x, top, alpha);
+      bottom = top - gap;
+      if (bottom < C.top - fade - 10) break;
     }
     g.restore();
   }
 
   drawComment(g, c, x, y, alpha) {
+    const { s } = this.L;
     g.globalAlpha = alpha;
-    rr(g, x, y, c.w, c.h, 24);
+    rr(g, x, y, c.w, c.h, 24 * s);
     g.fillStyle = 'rgba(20,8,45,0.66)';
     g.fill();
     // avatar
     g.fillStyle = c.color;
     g.beginPath();
-    g.arc(x + 40, y + 40, 25, 0, Math.PI * 2);
+    g.arc(x + 40 * s, y + 40 * s, 25 * s, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = WHITE;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    font(g, 26, 700, UI_FONT);
-    g.fillText(c.initial, x + 40, y + 42);
+    font(g, 26 * s, 700, UI_FONT);
+    g.fillText(c.initial, x + 40 * s, y + 42 * s);
     // name + text
     g.textAlign = 'left';
     font(g, c.name.size, 700, UI_FONT);
     g.fillStyle = YELLOW;
-    g.fillText(c.name.text, x + 80, y + 30);
-    font(g, 28, 500, UI_FONT);
+    g.fillText(c.name.text, x + 80 * s, y + 30 * s);
+    font(g, 28 * s, 500, UI_FONT);
     g.fillStyle = WHITE;
-    c.lines.forEach((line, i) => g.fillText(line, x + 80, y + 64 + i * 34));
+    c.lines.forEach((line, i) => g.fillText(line, x + 80 * s, y + (64 + i * 34) * s));
     g.globalAlpha = 1;
   }
 
   drawReactions(g, t) {
+    const baseY = this.L.react.y;
     for (const r of this.reactions) {
       const age = t - r.born;
       if (age < 0) continue;
       const k = age / r.life;
-      const y = REACT.y - r.speed * age;
+      const y = baseY - r.speed * age;
       const x = r.x0 + Math.sin(age * 3 + r.phase) * r.amp;
-      const s = r.size * (age < 0.22 ? easeOutBack(age / 0.22) : 1);
+      const sz = r.size * (age < 0.22 ? easeOutBack(age / 0.22) : 1);
       g.globalAlpha = k > 0.7 ? clamp((1 - k) / 0.3, 0, 1) : 1;
-      g.drawImage(r.sprite, x - s / 2, y - s / 2, s, s);
+      g.drawImage(r.sprite, x - sz / 2, y - sz / 2, sz, sz);
     }
     g.globalAlpha = 1;
   }
 
   drawProgress(g, t) {
+    const { s, w: W, barY } = this.L;
     const elapsed = (t - this.t0) % SHOW_SECONDS;
     const k = elapsed / SHOW_SECONDS;
-    const x0 = 24;
-    const x1 = W - 24;
+    const x0 = 24 * s;
+    const x1 = W - 24 * s;
+    const bh = 8 * s;
     g.save();
     g.fillStyle = 'rgba(255,255,255,0.3)';
-    rr(g, x0, BAR_Y, x1 - x0, 8, 4);
+    rr(g, x0, barY, x1 - x0, bh, bh / 2);
     g.fill();
     g.fillStyle = PINK;
-    rr(g, x0, BAR_Y, Math.max(8, (x1 - x0) * k), 8, 4);
+    rr(g, x0, barY, Math.max(bh, (x1 - x0) * k), bh, bh / 2);
     g.fill();
     g.beginPath();
-    g.arc(x0 + (x1 - x0) * k, BAR_Y + 4, 12, 0, Math.PI * 2);
+    g.arc(x0 + (x1 - x0) * k, barY + bh / 2, 12 * s, 0, Math.PI * 2);
     g.fill();
     const sec = Math.floor(elapsed);
-    font(g, 24, 700, UI_FONT);
+    font(g, 24 * s, 700, UI_FONT);
     g.fillStyle = WHITE;
     g.textAlign = 'right';
     g.textBaseline = 'middle';
     g.shadowColor = 'rgba(0,0,0,0.6)';
     g.shadowBlur = 6;
-    g.fillText(`▶ 0:${String(sec).padStart(2, '0')} / 1:00`, x1, BAR_Y - 24);
+    g.fillText(`▶ 0:${String(sec).padStart(2, '0')} / 1:00`, x1, barY - 24 * s);
     g.restore();
   }
 
   drawBanner(g, t) {
     const b = this.banner;
     if (!b) return;
+    const { s, w: W, bannerY, bannerMax } = this.L;
     const age = t - b.born;
     if (age > 3) { this.banner = null; return; }
-    if (!b.fit) b.fit = fitText(b.text, 600, 46, 28, 700, UI_FONT);
-    const s = easeOutBack(clamp(age / 0.4, 0, 1));
+    if (!b.fit) b.fit = fitText(b.text, bannerMax, 46 * s, 28 * s, 700, UI_FONT);
+    const k = easeOutBack(clamp(age / 0.4, 0, 1));
     const alpha = age > 2.5 ? clamp(1 - (age - 2.5) / 0.5, 0, 1) : 1;
-    const w = b.fit.width + 70;
-    const h = 104;
+    const w = b.fit.width + 70 * s;
+    const h = 104 * s;
     g.save();
     g.globalAlpha = alpha;
-    g.translate(W / 2, 330);
+    g.translate(W / 2, bannerY);
     g.rotate(-0.04);
-    g.scale(s, s);
-    rr(g, -w / 2, -h / 2, w, h, 30);
+    g.scale(k, k);
+    rr(g, -w / 2, -h / 2, w, h, 30 * s);
     const gr = g.createLinearGradient(0, -h / 2, 0, h / 2);
     gr.addColorStop(0, '#ffe46b');
     gr.addColorStop(1, '#ffad1f');
@@ -405,14 +460,14 @@ class VideoStar {
     g.shadowBlur = 20;
     g.fill();
     g.shadowBlur = 0;
-    g.lineWidth = 5;
+    g.lineWidth = 5 * s;
     g.strokeStyle = WHITE;
     g.stroke();
     font(g, b.fit.size, 700, UI_FONT);
     g.fillStyle = '#3a0f6b';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(b.fit.text, 0, 3);
+    g.fillText(b.fit.text, 0, 3 * s);
     g.restore();
   }
 
@@ -488,7 +543,8 @@ function neon(g, color, width, draw) {
 }
 
 // A creator's bedroom studio: LED strip, ring light, neon signs, shelves.
-function renderRoom() {
+function renderRoom(L) {
+  const { w: W, h: H, s, room: R } = L;
   const c = makeCanvas(W, H);
   const g = c.getContext('2d');
   const rnd = seededRandom(11);
@@ -505,94 +561,100 @@ function renderRoom() {
   led.addColorStop(0, '#29e6ff');
   led.addColorStop(0.5, '#8a5cff');
   led.addColorStop(1, '#ff3fa4');
+  const band = H * 0.014;
   g.save();
   g.globalCompositeOperation = 'lighter';
   g.fillStyle = led;
   for (let i = 0; i < 24; i++) {
     g.globalAlpha = 0.05 * (1 - i / 24);
-    g.fillRect(0, i * 18, W, 18);
+    g.fillRect(0, i * band, W, band);
   }
   g.restore();
   g.fillStyle = led;
-  g.fillRect(0, 0, W, 12);
+  g.fillRect(0, 0, W, 12 * s);
 
   // Fairy lights
+  const { end, mid } = R.lights;
   g.save();
   g.strokeStyle = 'rgba(255,255,255,0.25)';
   g.lineWidth = 2;
   g.beginPath();
-  g.moveTo(0, 196);
-  g.quadraticCurveTo(W / 2, 270, W, 196);
+  g.moveTo(0, end);
+  g.quadraticCurveTo(W / 2, mid, W, end);
   g.stroke();
-  for (let i = 0; i <= 14; i++) {
-    const k = i / 14;
+  const bulbs = Math.round(W / 50);
+  for (let i = 0; i <= bulbs; i++) {
+    const k = i / bulbs;
     const x = k * W;
-    const y = (1 - k) * (1 - k) * 196 + 2 * (1 - k) * k * 270 + k * k * 196;
+    const y = (1 - k) * (1 - k) * end + 2 * (1 - k) * k * mid + k * k * end;
     const col = CONFETTI[i % CONFETTI.length];
     g.fillStyle = col;
     g.shadowColor = col;
     g.shadowBlur = 16;
     g.beginPath();
-    g.arc(x, y + 8, 7, 0, Math.PI * 2);
+    g.arc(x, y + 8 * s, 7 * s, 0, Math.PI * 2);
     g.fill();
   }
   g.restore();
 
   // Ring light behind the star
-  const glow = g.createRadialGradient(360, 480, 60, 360, 480, 340);
+  const { ring } = R;
+  const glow = g.createRadialGradient(ring.x, ring.y, 60, ring.x, ring.y, ring.r * 1.35);
   glow.addColorStop(0, 'rgba(255,240,230,0.20)');
   glow.addColorStop(1, 'rgba(255,240,230,0)');
   g.fillStyle = glow;
   g.fillRect(0, 0, W, H);
   g.save();
   g.strokeStyle = '#fff4ea';
-  g.lineWidth = 20;
+  g.lineWidth = 20 * s;
   g.shadowColor = 'rgba(255,250,240,0.95)';
   g.shadowBlur = 40;
   g.beginPath();
-  g.arc(360, 480, 255, 0, Math.PI * 2);
+  g.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
   g.stroke();
   g.restore();
 
   // Neon signs
-  neon(g, PINK, 9, () => heartPath(g, 100, 360, 70));
-  neon(g, YELLOW, 8, () => starPath(g, 630, 350, 58));
+  neon(g, PINK, 9 * s, () => heartPath(g, R.heart.x, R.heart.y, R.heart.size));
+  neon(g, YELLOW, 8 * s, () => starPath(g, R.star.x, R.star.y, R.star.r));
 
   // Shelves with toys and books
   const shelf = (x, y, w) => {
     g.fillStyle = '#2a0d4d';
-    g.fillRect(x, y, w, 14);
+    g.fillRect(x, y, w, 14 * s);
     g.fillStyle = 'rgba(255,255,255,0.18)';
     g.fillRect(x, y, w, 3);
   };
-  shelf(0, 640, 170);
-  [['#ff5c8a', 18, 40], ['#3fa9ff', 64, 34], ['#ffd23f', 104, 44]].forEach(([col, x, s]) => {
+  const T = R.toys;
+  shelf(T.x, T.y, T.w);
+  [['#ff5c8a', 0.1, 40], ['#3fa9ff', 0.37, 34], ['#ffd23f', 0.6, 44]].forEach(([col, fx, sz]) => {
     g.fillStyle = col;
-    rr(g, x, 640 - s, s, s, 6);
+    rr(g, T.x + T.w * fx, T.y - sz * s, sz * s, sz * s, 6 * s);
     g.fill();
   });
   g.fillStyle = '#2ecc71';
   g.beginPath();
-  g.arc(150, 622, 18, 0, Math.PI * 2);
+  g.arc(T.x + T.w * 0.88, T.y - 18 * s, 18 * s, 0, Math.PI * 2);
   g.fill();
 
-  shelf(550, 720, 170);
-  let bx = 562;
-  while (bx < 712) {
-    const bw = 14 + rnd() * 12;
-    const bh = 50 + rnd() * 40;
+  const B = R.books;
+  shelf(B.x, B.y, B.w);
+  let bx = B.x + 12;
+  while (bx < B.x + B.w - 8) {
+    const bw = (14 + rnd() * 12) * s;
+    const bh = (50 + rnd() * 40) * s;
     g.fillStyle = CONFETTI[Math.floor(rnd() * CONFETTI.length)];
     g.globalAlpha = 0.85;
-    g.fillRect(bx, 720 - bh, bw, bh);
+    g.fillRect(bx, B.y - bh, bw, bh);
     g.globalAlpha = 1;
     bx += bw + 3;
   }
 
   // Floor
-  const floor = g.createLinearGradient(0, 1040, 0, H);
+  const floor = g.createLinearGradient(0, R.floorY, 0, H);
   floor.addColorStop(0, 'rgba(20,4,40,0)');
   floor.addColorStop(1, 'rgba(20,4,40,0.85)');
   g.fillStyle = floor;
-  g.fillRect(0, 1040, W, H - 1040);
+  g.fillRect(0, R.floorY, W, H - R.floorY);
   return c;
 }

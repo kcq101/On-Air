@@ -9,7 +9,7 @@ import { now } from './gfx.js';
 import NewsDesk from './format-news.js';
 import VideoStar from './format-videostar.js';
 
-const APP_VERSION = 'v1.3';
+const APP_VERSION = 'v1.4';
 const MAX_SECONDS = 60;
 
 // Add new formats here as they're built.
@@ -27,6 +27,7 @@ const remover = new BackgroundRemover();
 const renderer = new Renderer($('#out'), camera, remover);
 
 let screen = 'home';
+let shape = settings.wide ? 'wide' : 'tall'; // tall = phone 9:16, wide = TV 16:9
 let fmtDef = null;   // format definition (e.g. NewsDesk)
 let fmt = null;      // running format instance
 let micStream = null;
@@ -121,6 +122,7 @@ function buildHome() {
 
 async function openStudio(def) {
   const my = ++session;
+  if (shape === 'wide') applyOrientation(); // full screen + sideways; must happen during the tap
   audio.initAudio(); // must happen during the tap
   audio.setSoundsEnabled(settings.sounds);
   show('studio');
@@ -131,12 +133,9 @@ async function openStudio(def) {
   if (my !== session) return;
 
   fmtDef = def;
-  fmt = def.create(settings, audio);
-  renderer.setFormat(fmt);
   renderer.bgRemoval = settings.bgRemoval;
-  buildFormatButtons();
+  applyShape();
   renderer.start();
-  fmt.start(now());
   keepAwake(true);
 
   // Camera + mic (one permission prompt the first time)
@@ -164,7 +163,8 @@ async function openStudio(def) {
 }
 
 function closeStudio() {
-  exitPlay();
+  exitPlay(true);
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   session++;
   cancelCountdown();
   renderer.stop();
@@ -224,31 +224,70 @@ function refreshFormatButtons() {
   }
 }
 
+// ------------------------------------------------------------ TV shape (widescreen)
+
+// Rebuild the show for the current shape (canvas size, green-screen crop, layout).
+function applyShape() {
+  renderer.setShape(shape);
+  remover.setShape(shape === 'wide');
+  fmt = fmtDef.create(settings, audio, shape);
+  renderer.setFormat(fmt);
+  buildFormatButtons();
+  fmt.start(now());
+  document.body.classList.toggle('wide', shape === 'wide');
+  $('#btn-wide').textContent = shape === 'wide' ? '📱' : '📺';
+  $('#wide-label').textContent = shape === 'wide' ? 'Phone' : 'TV';
+}
+
+function toggleWide() {
+  if (mode !== 'idle' || !fmtDef) return;
+  shape = shape === 'wide' ? 'tall' : 'wide';
+  settings.wide = shape === 'wide';
+  saveSettings(settings);
+  applyOrientation(); // first, while we still have the tap
+  applyShape();
+}
+
+// Wide (and Free Play) use full screen, which lets the app turn itself sideways even when
+// the phone's auto-rotate is off. Tall without Free Play leaves full screen.
+function applyOrientation() {
+  const wide = shape === 'wide';
+  const o = screen.orientation;
+  const lock = () => {
+    if (o && o.lock && document.fullscreenElement) o.lock(wide ? 'landscape' : 'portrait').catch(() => {});
+  };
+  if (wide || playing) {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => {});
+    } else {
+      lock();
+    }
+  } else if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
 // ------------------------------------------------------------ free play
 
-async function enterPlay() {
+function enterPlay() {
   if (mode !== 'idle' || !fmt || playing) return;
   playing = true;
   document.body.classList.add('playing');
   $('#play-ui').classList.remove('hidden');
-  try {
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-    }
-  } catch (e) { /* fullscreen not available: still works, just with browser bars */ }
-  try { await screen.orientation.lock('portrait'); } catch (e) { /* not supported */ }
+  applyOrientation(); // full screen (needs the tap)
   fmt.onRecordStart && fmt.onRecordStart(now()); // the show "starts": replay the intro
   refreshFormatButtons();
   wakePlayUI();
 }
 
-function exitPlay() {
+// fromSystem: the phone already left full screen (back gesture), so don't touch it.
+function exitPlay(fromSystem = false) {
   if (!playing) return;
   playing = false;
   clearTimeout(playIdle);
   document.body.classList.remove('playing');
   $('#play-ui').classList.add('hidden');
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (!fromSystem) applyOrientation();
 }
 
 function wakePlayUI() {
@@ -301,6 +340,7 @@ function setMode(m) {
   $('#ctl-home').classList.toggle('invisible', busy);
   $('#ctl-flip').classList.toggle('invisible', busy);
   $('#ctl-play').classList.toggle('invisible', busy);
+  $('#ctl-wide').classList.toggle('invisible', busy);
   $('#rec-pill').classList.toggle('hidden', m !== 'recording');
   $('#rec-bar').classList.toggle('hidden', m !== 'recording');
 }
@@ -503,12 +543,13 @@ document.addEventListener('visibilitychange', () => {
 });
 
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && playing) exitPlay(); // Android back gesture leaves Free Play
+  if (!document.fullscreenElement && playing) exitPlay(true); // Android back gesture leaves Free Play
 });
 
 $('#btn-home').addEventListener('click', closeStudio);
 $('#btn-play').addEventListener('click', enterPlay);
-$('#btn-play-exit').addEventListener('click', exitPlay);
+$('#btn-wide').addEventListener('click', toggleWide);
+$('#btn-play-exit').addEventListener('click', () => exitPlay());
 $('#studio .stage').addEventListener('pointerdown', onStageTap);
 $('#btn-flip').addEventListener('click', flipCamera);
 $('#btn-rec').addEventListener('click', onRecordTap);
