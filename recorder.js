@@ -53,7 +53,7 @@ export class Recorder {
     if (audioTrack) tracks.push(audioTrack);
     this.stream = new MediaStream(tracks);
 
-    const opts = { videoBitsPerSecond: 4_000_000, audioBitsPerSecond: 128_000 };
+    const opts = { videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 128_000 };
     if (mime) opts.mimeType = mime;
     this.rec = new MediaRecorder(this.stream, opts);
     this.mime = this.rec.mimeType || mime || 'video/webm';

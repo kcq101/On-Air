@@ -8,7 +8,7 @@ import { Recorder, canRecord, describeType, makeFileName, canShareFile, shareFil
 import { now } from './gfx.js';
 import NewsDesk from './format-news.js';
 
-const APP_VERSION = 'v1.0';
+const APP_VERSION = 'v1.1';
 const MAX_SECONDS = 60;
 
 // Add new formats here as they're built.

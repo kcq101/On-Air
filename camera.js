@@ -8,9 +8,20 @@ const MODEL_URLS = [
   'https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Square/resolve/main/selfie_segmenter.tflite',
 ];
 
-// Segmentation input size (9:16). Small = fast on phones; the mask is smoothed when scaled up.
-export const SEG_W = 144;
-export const SEG_H = 256;
+// Segmentation size (9:16). The model itself works at 256x256; asking for a 252x448 mask
+// keeps edges smooth (only ~2.9x stretch to 720x1280) while staying fast on phones.
+export const SEG_W = 252;
+export const SEG_H = 448;
+
+// Soften the mask edge a touch before it's stretched (Chrome supports canvas filters).
+const EDGE_BLUR = 'blur(1px)';
+const CAN_FILTER = (() => {
+  try {
+    const c = document.createElement('canvas').getContext('2d');
+    c.filter = EDGE_BLUR;
+    return c.filter === EDGE_BLUR;
+  } catch (e) { return false; }
+})();
 
 const MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
@@ -112,7 +123,10 @@ export class BackgroundRemover {
     this.input.height = SEG_H;
     this.inCtx = this.input.getContext('2d');
 
-    // Mask canvas: white pixels whose alpha = "how much this is a person".
+    // Mask: white pixels whose alpha = "how much this is a person".
+    // raw = straight from the model; mask = feathered copy the renderer uses.
+    this.raw = document.createElement('canvas');
+    this.rawCtx = this.raw.getContext('2d');
     this.mask = document.createElement('canvas');
     this.maskCtx = this.mask.getContext('2d');
     this.resizeMask(SEG_W, SEG_H);
@@ -126,9 +140,9 @@ export class BackgroundRemover {
   }
 
   resizeMask(w, h) {
-    this.mask.width = w;
-    this.mask.height = h;
-    this.maskImg = this.maskCtx.createImageData(w, h);
+    this.raw.width = this.mask.width = w;
+    this.raw.height = this.mask.height = h;
+    this.maskImg = this.rawCtx.createImageData(w, h);
     this.maskImg.data.fill(255);
     this.prev = new Float32Array(w * h);
   }
@@ -212,7 +226,12 @@ export class BackgroundRemover {
       a = a < 0 ? 0 : a > 1 ? 1 : a;
       px[j] = a * a * (3 - 2 * a) * 255;
     }
-    this.maskCtx.putImageData(this.maskImg, 0, 0);
+    this.rawCtx.putImageData(this.maskImg, 0, 0);
+    const m = this.maskCtx;
+    m.globalCompositeOperation = 'copy';
+    if (CAN_FILTER) m.filter = EDGE_BLUR;
+    m.drawImage(this.raw, 0, 0);
+    if (CAN_FILTER) m.filter = 'none';
     this.hasMask = true;
   }
 
