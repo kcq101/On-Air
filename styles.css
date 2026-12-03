@@ -180,25 +180,26 @@ button:active { filter: brightness(1.15); }
 }
 @keyframes flashbtn { 50% { background: #ff6a75; } }
 
-.main-row { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 8px; }
-.ctl { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 84px; }
+.main-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; }
+.ctl { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .ctl small { font-size: 15px; font-weight: 500; opacity: 0.85; }
 .ctl.invisible { visibility: hidden; }
 
 .round-btn {
-  width: 74px;
-  height: 74px;
+  width: min(68px, 16vw);
+  height: min(68px, 16vw);
   border-radius: 50%;
   border: 0;
   background: var(--panel);
-  font-size: 34px;
+  font-size: 30px;
   box-shadow: 0 5px 0 rgba(0, 0, 0, 0.45);
 }
 .round-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45); }
 
 .rec-btn {
-  width: 100px;
-  height: 100px;
+  flex: none;
+  width: 96px;
+  height: 96px;
   border-radius: 50%;
   border: 7px solid #fff;
   background: transparent;
@@ -207,8 +208,8 @@ button:active { filter: brightness(1.15); }
   padding: 0;
 }
 .rec-btn span {
-  width: 72px;
-  height: 72px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
   background: var(--red);
   transition: all 0.2s ease;
@@ -276,6 +277,34 @@ button:active { filter: brightness(1.15); }
   line-height: 1.35;
 }
 .status.error { top: 50%; bottom: auto; transform: translate(-50%, -50%); font-size: 20px; padding: 18px 22px; border: 2px solid var(--red); }
+
+/* ---------------- FREE PLAY ---------------- */
+
+body.playing .controls { display: none; }
+.play-ui { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.3s; }
+.play-ui > * { pointer-events: auto; }
+.play-ui.idle { opacity: 0; }
+.play-ui.idle > * { pointer-events: none; }
+.play-exit {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  left: 14px;
+  width: 60px;
+  height: 60px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 28px;
+}
+.play-buttons {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 10px;
+}
+.play-buttons .fmt-btn { opacity: 0.92; }
 
 /* ---------------- REVIEW ---------------- */
 

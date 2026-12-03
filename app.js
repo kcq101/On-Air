@@ -9,7 +9,7 @@ import { now } from './gfx.js';
 import NewsDesk from './format-news.js';
 import VideoStar from './format-videostar.js';
 
-const APP_VERSION = 'v1.2';
+const APP_VERSION = 'v1.3';
 const MAX_SECONDS = 60;
 
 // Add new formats here as they're built.
@@ -38,6 +38,8 @@ let recStart = 0;
 let recTimer = 0;
 let take = null;     // { blob, file, url, kept, ... }
 let wakeLock = null;
+let playing = false;  // Free Play: show mode without recording
+let playIdle = 0;
 
 // Wait (briefly) for the fonts so graphics measure correctly.
 const fontsReady = Promise.race([
@@ -162,6 +164,7 @@ async function openStudio(def) {
 }
 
 function closeStudio() {
+  exitPlay();
   session++;
   cancelCountdown();
   renderer.stop();
@@ -193,28 +196,76 @@ function showCameraError(e) {
   setStatus(msg, true);
 }
 
+// The show's buttons appear in two places: under the preview, and floating in Free Play.
 function buildFormatButtons() {
-  const wrap = $('#fmt-buttons');
-  wrap.innerHTML = '';
-  for (const btn of fmt.buttons || []) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'fmt-btn';
-    b.textContent = `${btn.emoji} ${btn.label}`;
-    if (btn.color) b.style.setProperty('--btn', btn.color);
-    b.addEventListener('click', () => {
-      btn.tap();
-      refreshFormatButtons();
-    });
-    b._def = btn;
-    wrap.appendChild(b);
+  for (const wrap of [$('#fmt-buttons'), $('#play-buttons')]) {
+    wrap.innerHTML = '';
+    for (const btn of fmt.buttons || []) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fmt-btn';
+      b.textContent = `${btn.emoji} ${btn.label}`;
+      if (btn.color) b.style.setProperty('--btn', btn.color);
+      b.addEventListener('click', () => {
+        btn.tap();
+        refreshFormatButtons();
+        if (playing) wakePlayUI();
+      });
+      b._def = btn;
+      wrap.appendChild(b);
+    }
   }
   refreshFormatButtons();
 }
 
 function refreshFormatButtons() {
-  for (const b of $('#fmt-buttons').children) {
+  for (const b of document.querySelectorAll('.fmt-btn')) {
     b.classList.toggle('on', !!(b._def.isOn && b._def.isOn()));
+  }
+}
+
+// ------------------------------------------------------------ free play
+
+async function enterPlay() {
+  if (mode !== 'idle' || !fmt || playing) return;
+  playing = true;
+  document.body.classList.add('playing');
+  $('#play-ui').classList.remove('hidden');
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    }
+  } catch (e) { /* fullscreen not available: still works, just with browser bars */ }
+  try { await screen.orientation.lock('portrait'); } catch (e) { /* not supported */ }
+  fmt.onRecordStart && fmt.onRecordStart(now()); // the show "starts": replay the intro
+  refreshFormatButtons();
+  wakePlayUI();
+}
+
+function exitPlay() {
+  if (!playing) return;
+  playing = false;
+  clearTimeout(playIdle);
+  document.body.classList.remove('playing');
+  $('#play-ui').classList.add('hidden');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+function wakePlayUI() {
+  const ui = $('#play-ui');
+  ui.classList.remove('idle');
+  clearTimeout(playIdle);
+  playIdle = setTimeout(() => ui.classList.add('idle'), 4000);
+}
+
+// In Free Play, tapping the picture shows the buttons (or hides them if they're showing).
+function onStageTap(e) {
+  if (!playing) return;
+  const ui = $('#play-ui');
+  if (ui.classList.contains('idle')) { wakePlayUI(); return; }
+  if (!e.target.closest('button')) {
+    clearTimeout(playIdle);
+    ui.classList.add('idle');
   }
 }
 
@@ -249,6 +300,7 @@ function setMode(m) {
   const busy = m !== 'idle';
   $('#ctl-home').classList.toggle('invisible', busy);
   $('#ctl-flip').classList.toggle('invisible', busy);
+  $('#ctl-play').classList.toggle('invisible', busy);
   $('#rec-pill').classList.toggle('hidden', m !== 'recording');
   $('#rec-bar').classList.toggle('hidden', m !== 'recording');
 }
@@ -450,7 +502,14 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && playing) exitPlay(); // Android back gesture leaves Free Play
+});
+
 $('#btn-home').addEventListener('click', closeStudio);
+$('#btn-play').addEventListener('click', enterPlay);
+$('#btn-play-exit').addEventListener('click', exitPlay);
+$('#studio .stage').addEventListener('pointerdown', onStageTap);
 $('#btn-flip').addEventListener('click', flipCamera);
 $('#btn-rec').addEventListener('click', onRecordTap);
 $('#btn-share').addEventListener('click', onShare);

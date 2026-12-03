@@ -33,6 +33,11 @@
       <div id="rec-pill" class="rec-pill hidden"><span class="dot"></span><span id="rec-time">0:00</span></div>
       <div id="countdown" class="countdown hidden"></div>
       <div id="status" class="status hidden"></div>
+      <!-- Free Play overlay (not recorded): tucks away after a few seconds; tap the screen to bring it back -->
+      <div id="play-ui" class="play-ui hidden">
+        <button id="btn-play-exit" class="play-exit" type="button" aria-label="Stop playing">✕</button>
+        <div id="play-buttons" class="play-buttons"></div>
+      </div>
     </div>
     <div class="controls">
       <div id="fmt-buttons" class="fmt-buttons"></div>
@@ -44,6 +49,10 @@
         <div class="ctl">
           <button id="btn-rec" class="rec-btn" type="button" aria-label="Record"><span></span></button>
           <small id="rec-label">Record</small>
+        </div>
+        <div class="ctl" id="ctl-play">
+          <button id="btn-play" class="round-btn" type="button" aria-label="Free Play">▶️</button>
+          <small>Play</small>
         </div>
         <div class="ctl" id="ctl-flip">
           <button id="btn-flip" class="round-btn" type="button" aria-label="Flip camera">🔄</button>

@@ -22,13 +22,18 @@ const REACT = { x: 630, y: 1170 };
 const BAR_Y = 1250;
 const SHOW_SECONDS = 60;
 
-// Subscribers grow from 1,000 to 1,000,000 in about 52 seconds, with parties along the way.
+// Subscribers grow from 1,000 to 1,000,000 in about 52 seconds (one recording), with parties
+// along the way. In Free Play it keeps going, more slowly, all the way to 1 BILLION.
 const START_SUBS = 1000;
 const GROWTH = Math.log(1000) / 52;
+const MAX_SUBS = 9_999_999_999;
 const MILESTONES = [
   { n: 10_000, label: '10K' },
   { n: 100_000, label: '100K' },
   { n: 1_000_000, label: '1 MILLION' },
+  { n: 10_000_000, label: '10 MILLION' },
+  { n: 100_000_000, label: '100 MILLION' },
+  { n: 1_000_000_000, label: '1 BILLION' },
 ];
 
 const DOG_LINES = ['Woof woof! 🐶', 'Bark bark bark!!', 'Can I have a treat? 🦴'];
@@ -116,9 +121,11 @@ class VideoStar {
     const dt = clamp(t - this.lastT, 0, 0.1);
     this.lastT = t;
 
-    // Subscribers climb (fast to 1M, then steady)
+    // Subscribers climb: fast to 1M, then doubling about every 16 s up to 1B, then slowly.
     if (this.subs < 1e6) this.subs *= Math.exp(GROWTH * dt);
-    else this.subs += 3500 * dt;
+    else if (this.subs < 1e9) this.subs *= Math.exp((GROWTH / 3) * dt);
+    else this.subs += 2e6 * dt;
+    this.subs = Math.min(this.subs, MAX_SUBS);
     while (this.milestone < MILESTONES.length && this.subs >= MILESTONES[this.milestone].n) {
       this.celebrate(MILESTONES[this.milestone].label, t);
       this.milestone++;
@@ -241,9 +248,12 @@ class VideoStar {
     g.textAlign = 'left';
     font(g, this.channel.size, 700, UI_FONT);
     g.fillText(this.channel.text, 152, 80);
+    const subText = `${Math.floor(this.subs).toLocaleString('en-US')} subscribers`;
     font(g, 26, 500, UI_FONT);
+    const tw = g.measureText(subText).width;
+    if (tw > 300) font(g, Math.floor((26 * 300) / tw), 500, UI_FONT); // big numbers: shrink to fit
     g.fillStyle = 'rgba(255,255,255,0.82)';
-    g.fillText(`${Math.floor(this.subs).toLocaleString('en-US')} subscribers`, 152, 124);
+    g.fillText(subText, 152, 124);
 
     this.drawSubButton(g, t);
     g.restore();
