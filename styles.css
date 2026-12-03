@@ -167,15 +167,15 @@ button:active { filter: brightness(1.15); }
   font-size: 24px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  background: #c3121c;
-  box-shadow: 0 6px 0 #6e070d;
+  background: var(--btn, #c3121c);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.45);
   transition: transform 0.08s, box-shadow 0.08s;
 }
-.fmt-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #6e070d; }
+.fmt-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45); }
 .fmt-btn.on {
   background: var(--red);
   transform: translateY(4px);
-  box-shadow: 0 2px 0 #6e070d, 0 0 26px rgba(255, 45, 61, 0.9);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45), 0 0 26px rgba(255, 45, 61, 0.9);
   animation: flashbtn 0.8s steps(2) infinite;
 }
 @keyframes flashbtn { 50% { background: #ff6a75; } }

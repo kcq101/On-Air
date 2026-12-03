@@ -18,6 +18,7 @@ Live at: https://kcq101.github.io/On-Air/
 | `audio.js` | Mixes mic + sound effects into the recording |
 | `gfx.js` | Shared drawing helpers |
 | `format-news.js` | News Desk show |
+| `format-videostar.js` | Video Star show (parody video channel) |
 
 ## Adding a show format
 

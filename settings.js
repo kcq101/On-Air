@@ -22,8 +22,27 @@ export const DEFAULTS = {
       'Family votes for extra recess, motion passes',
     ],
   },
+  star: {
+    channel: 'Super Fun Channel',
+    commenters: ['Grandma', 'Grandpa', 'Mom', 'Dad', 'Uncle', 'Aunt', 'The Dog', 'Best Friend'],
+    comments: [
+      'This is the BEST video ever!!',
+      'Subscribed! 🔔',
+      'LOL 😂😂😂',
+      'So cool 😎',
+      'Part 2 please!!',
+      'First!',
+      'You are my favorite video star ⭐',
+      'I watched this 10 times',
+      'Epic! 🔥',
+      'Love this ❤️',
+      'Say hi to me next time!',
+      'Best channel ever 👍',
+    ],
+  },
 };
 
+// Default limit for one-per-line lists in Settings (a textarea's data-list can override it).
 export const MAX_HEADLINES = 12;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));

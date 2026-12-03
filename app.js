@@ -7,14 +7,14 @@ import { Renderer } from './renderer.js';
 import { Recorder, canRecord, describeType, makeFileName, canShareFile, shareFile, downloadFile } from './recorder.js';
 import { now } from './gfx.js';
 import NewsDesk from './format-news.js';
+import VideoStar from './format-videostar.js';
 
-const APP_VERSION = 'v1.1';
+const APP_VERSION = 'v1.2';
 const MAX_SECONDS = 60;
 
 // Add new formats here as they're built.
-const FORMATS = [NewsDesk];
+const FORMATS = [NewsDesk, VideoStar];
 const COMING_SOON = [
-  { emoji: '⭐', name: 'Video Star' },
   { emoji: '🎮', name: 'Live Stream' },
 ];
 
@@ -39,11 +39,13 @@ let recTimer = 0;
 let take = null;     // { blob, file, url, kept, ... }
 let wakeLock = null;
 
-// Wait (briefly) for the TV font so graphics measure correctly.
+// Wait (briefly) for the fonts so graphics measure correctly.
 const fontsReady = Promise.race([
   Promise.all([
     document.fonts.load('700 40px Oswald'),
     document.fonts.load('500 40px Oswald'),
+    document.fonts.load('700 40px Fredoka'),
+    document.fonts.load('500 40px Fredoka'),
   ]),
   sleep(2500),
 ]).catch(() => {});
@@ -199,6 +201,7 @@ function buildFormatButtons() {
     b.type = 'button';
     b.className = 'fmt-btn';
     b.textContent = `${btn.emoji} ${btn.label}`;
+    if (btn.color) b.style.setProperty('--btn', btn.color);
     b.addEventListener('click', () => {
       btn.tap();
       refreshFormatButtons();
@@ -411,7 +414,10 @@ function onSettingsInput(e) {
   if (!el.name) return;
   let v;
   if (el.type === 'checkbox') v = el.checked;
-  else if (el.dataset.list) v = el.value.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, MAX_HEADLINES);
+  else if (el.dataset.list) {
+    const max = parseInt(el.dataset.list, 10) || MAX_HEADLINES;
+    v = el.value.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, max);
+  }
   else v = el.value;
   setPath(settings, el.name, v);
   clearTimeout(saveTimer);

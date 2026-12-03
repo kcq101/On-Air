@@ -115,6 +115,60 @@ function boom(t0, outs) {
   o.stop(t0 + 0.85);
 }
 
+// A single note with a quick attack and smooth fade.
+function note(t0, hz, dur, level, type, outs) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.value = hz;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(level, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g);
+  outs.forEach((n) => g.connect(n));
+  o.start(t0);
+  o.stop(t0 + dur + 0.05);
+}
+
+// Subscribe: "bloop" + bell ding.
+export function ding() {
+  if (!ready()) return;
+  const outs = [toSpeaker, toRecord];
+  const t = ctx.currentTime + 0.01;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(260, t);
+  o.frequency.exponentialRampToValueAtTime(900, t + 0.08);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.3, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  o.connect(g);
+  outs.forEach((n) => g.connect(n));
+  o.start(t);
+  o.stop(t + 0.15);
+  note(t + 0.07, 1318.5, 0.9, 0.16, 'sine', outs);
+  note(t + 0.07, 1975.5, 0.6, 0.07, 'sine', outs);
+}
+
+// Like: quick rising sparkle.
+export function sparkle() {
+  if (!ready()) return;
+  const outs = [toSpeaker, toRecord];
+  const t = ctx.currentTime + 0.01;
+  [1568, 2093, 2637, 3136].forEach((hz, i) => note(t + i * 0.05, hz, 0.2, 0.09, 'triangle', outs));
+}
+
+// Milestone: ta-da!
+export function fanfare() {
+  if (!ready()) return;
+  const outs = [toSpeaker, toRecord];
+  const t = ctx.currentTime + 0.01;
+  [523.25, 659.25, 783.99].forEach((hz, i) => note(t + i * 0.11, hz, 0.16, 0.12, 'triangle', outs));
+  [523.25, 659.25, 783.99, 1046.5].forEach((hz) => note(t + 0.36, hz, 0.9, 0.08, 'triangle', outs));
+  [261.63].forEach((hz) => note(t + 0.36, hz, 0.9, 0.06, 'square', outs));
+}
+
 // "Dun-dun-DUNNN" breaking-news sting. Goes to the speaker AND into the recording.
 export function sting() {
   if (!ready()) return;
