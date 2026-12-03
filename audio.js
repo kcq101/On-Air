@@ -169,6 +169,40 @@ export function fanfare() {
   [261.63].forEach((hz) => note(t + 0.36, hz, 0.9, 0.06, 'square', outs));
 }
 
+// Stream alert: bright "ba-DING!"
+export function alertChime() {
+  if (!ready()) return;
+  const outs = [toSpeaker, toRecord];
+  const t = ctx.currentTime + 0.01;
+  note(t, 1046.5, 0.22, 0.14, 'triangle', outs);
+  note(t + 0.12, 1568, 0.55, 0.16, 'triangle', outs);
+  note(t + 0.12, 2093, 0.4, 0.05, 'sine', outs);
+}
+
+// Hype train: rising whoosh into a big chord.
+export function hype() {
+  if (!ready()) return;
+  const outs = [toSpeaker, toRecord];
+  const t = ctx.currentTime + 0.01;
+  const o = ctx.createOscillator();
+  const f = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(160, t);
+  o.frequency.exponentialRampToValueAtTime(1300, t + 0.45);
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(700, t);
+  f.frequency.exponentialRampToValueAtTime(4000, t + 0.45);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.1, t + 0.3);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+  o.connect(f).connect(g);
+  outs.forEach((n) => g.connect(n));
+  o.start(t);
+  o.stop(t + 0.6);
+  [523.25, 659.25, 783.99, 1046.5].forEach((hz) => note(t + 0.45, hz, 0.7, 0.07, 'triangle', outs));
+}
+
 // "Dun-dun-DUNNN" breaking-news sting. Goes to the speaker AND into the recording.
 export function sting() {
   if (!ready()) return;

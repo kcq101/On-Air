@@ -19,10 +19,11 @@ Live at: https://kcq101.github.io/On-Air/
 | `gfx.js` | Shared drawing helpers |
 | `format-news.js` | News Desk show |
 | `format-videostar.js` | Video Star show (parody video channel) |
+| `format-live.js` | Live Stream show (parody game stream; puts the kid in a webcam box via `camRect`) |
 
 ## Adding a show format
 
-1. Create `format-<name>.js` that exports `{ id, name, emoji, color, create(settings, sfx, shape) }`. `shape` is `"tall"` or `"wide"`; keep a layout table for each (see `LAYOUTS` in `format-news.js`). The object that `create()` returns must provide `start(t)`, `onRecordStart(t)`, `drawBack(ctx, t)`, `drawFront(ctx, t)` and `buttons`. Use `format-news.js` as the template.
+1. Create `format-<name>.js` that exports `{ id, name, emoji, color, create(settings, sfx, shape) }`. `shape` is `"tall"` or `"wide"`; keep a layout table for each (see `LAYOUTS` in `format-news.js`). The object that `create()` returns must provide `start(t)`, `onRecordStart(t)`, `drawBack(ctx, t)`, `drawFront(ctx, t)` and `buttons`, and can set `camRect` `{ x, y, w, h, focusY }` to show the kid in a box instead of the whole picture. Use `format-news.js` as the template.
 2. In `app.js`, import it, add it to `FORMATS`, and remove it from `COMING_SOON`.
 3. If it has its own text, add defaults in `settings.js` and fields in the Settings form in `index.html`.
 

@@ -122,6 +122,18 @@
         </label>
       </fieldset>
       <fieldset>
+        <legend>🎮 Live Stream</legend>
+        <label>Channel name
+          <input name="live.channel" maxlength="24" enterkeyhint="done">
+        </label>
+        <label>Chat names <em>(one per line, up to 30)</em>
+          <textarea name="live.chatters" data-list="30" rows="8"></textarea>
+        </label>
+        <label>Chat messages <em>(one per line, up to 40)</em>
+          <textarea name="live.messages" data-list="40" rows="9"></textarea>
+        </label>
+      </fieldset>
+      <fieldset>
         <legend>🎛️ Studio</legend>
         <label class="switch">
           <input type="checkbox" name="bgRemoval">

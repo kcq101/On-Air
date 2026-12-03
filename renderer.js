@@ -1,5 +1,6 @@
 // renderer.js — draws every frame onto one canvas (that canvas IS the video), 720x1280 or 1280x720:
 //   1. format background  2. the kid (background removed)  3. format foreground (desk, graphics)
+// The kid fills the whole picture, unless the show sets `camRect` (e.g. a webcam box).
 
 import { SHAPES, now } from './gfx.js';
 
@@ -29,12 +30,25 @@ export class Renderer {
     this.shape = name;
     this.w = w;
     this.h = h;
-    this.canvas.width = this.person.width = w;
-    this.canvas.height = this.person.height = h;
+    this.canvas.width = w;
+    this.canvas.height = h;
+    this.syncCamRect();
   }
 
   setFormat(format) {
     this.format = format;
+    this.syncCamRect();
+  }
+
+  // Where the kid appears: the whole picture, or the box the show asks for.
+  syncCamRect() {
+    const r = this.format && this.format.camRect;
+    this.cam = r
+      ? { x: r.x, y: r.y, w: r.w, h: r.h, focusY: r.focusY == null ? 0.45 : r.focusY }
+      : { x: 0, y: 0, w: this.w, h: this.h, focusY: 0.5 };
+    if (this.person.width !== this.cam.w) this.person.width = this.cam.w;
+    if (this.person.height !== this.cam.h) this.person.height = this.cam.h;
+    this.remover.setAspect(this.cam.w / this.cam.h);
   }
 
   start() {
@@ -72,12 +86,16 @@ export class Renderer {
 
     if (this.camera.ready) {
       const r = this.remover;
+      const cam = this.cam;
       if (this.bgRemoval && r.ready) {
-        const hasMask = r.process((c, w, h) => this.drawVideo(c, w, h), ts);
+        const hasMask = r.process((c, w, h) => this.drawVideo(c, w, h, cam.focusY), ts);
         if (hasMask) this.drawPerson();
       } else {
         // No green screen (loading, turned off, or not supported): show the real camera.
-        this.drawVideo(ctx, this.w, this.h);
+        ctx.save();
+        ctx.translate(cam.x, cam.y);
+        this.drawVideo(ctx, cam.w, cam.h, cam.focusY);
+        ctx.restore();
       }
     }
 
@@ -85,14 +103,15 @@ export class Renderer {
   }
 
   // Draw the camera frame cropped to fill w x h, mirrored for the selfie camera.
-  drawVideo(c, w, h) {
+  // focusY picks which part of a tall frame to keep when cropping (0 = top, 0.5 = middle).
+  drawVideo(c, w, h, focusY = 0.5) {
     const v = this.camera.video;
     const vw = v.videoWidth;
     const vh = v.videoHeight;
     const target = w / h;
     let sx = 0, sy = 0, sw = vw, sh = vh;
     if (vw / vh > target) { sw = vh * target; sx = (vw - sw) / 2; }
-    else { sh = vw / target; sy = (vh - sh) / 2; }
+    else { sh = vw / target; sy = (vh - sh) * focusY; }
     c.save();
     if (this.camera.mirrored) { c.translate(w, 0); c.scale(-1, 1); }
     c.drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
@@ -102,13 +121,14 @@ export class Renderer {
   // Cut the kid out with the mask and paste them over the background.
   drawPerson() {
     const p = this.pctx;
+    const cam = this.cam;
     p.globalCompositeOperation = 'copy';
     p.imageSmoothingEnabled = true;
     p.imageSmoothingQuality = 'high';
-    p.drawImage(this.remover.mask, 0, 0, this.w, this.h);
+    p.drawImage(this.remover.mask, 0, 0, cam.w, cam.h);
     p.globalCompositeOperation = 'source-in';
-    this.drawVideo(p, this.w, this.h);
+    this.drawVideo(p, cam.w, cam.h, cam.focusY);
     p.globalCompositeOperation = 'source-over';
-    this.ctx.drawImage(this.person, 0, 0);
+    this.ctx.drawImage(this.person, cam.x, cam.y);
   }
 }

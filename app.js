@@ -8,15 +8,14 @@ import { Recorder, canRecord, describeType, makeFileName, canShareFile, shareFil
 import { now } from './gfx.js';
 import NewsDesk from './format-news.js';
 import VideoStar from './format-videostar.js';
+import LiveStream from './format-live.js';
 
-const APP_VERSION = 'v1.4';
+const APP_VERSION = 'v1.5';
 const MAX_SECONDS = 60;
 
 // Add new formats here as they're built.
-const FORMATS = [NewsDesk, VideoStar];
-const COMING_SOON = [
-  { emoji: '🎮', name: 'Live Stream' },
-];
+const FORMATS = [NewsDesk, VideoStar, LiveStream];
+const COMING_SOON = [];
 
 const $ = (sel) => document.querySelector(sel);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -226,10 +225,9 @@ function refreshFormatButtons() {
 
 // ------------------------------------------------------------ TV shape (widescreen)
 
-// Rebuild the show for the current shape (canvas size, green-screen crop, layout).
+// Rebuild the show for the current shape (canvas size, layout; the renderer matches the green-screen crop).
 function applyShape() {
   renderer.setShape(shape);
-  remover.setShape(shape === 'wide');
   fmt = fmtDef.create(settings, audio, shape);
   renderer.setFormat(fmt);
   buildFormatButtons();

@@ -139,10 +139,14 @@ export class BackgroundRemover {
     this.errors = 0;
   }
 
-  // Match the output shape: tall = 252x448, wide = 448x252.
-  setShape(wide) {
-    this.input.width = wide ? SEG_H : SEG_W;
-    this.input.height = wide ? SEG_W : SEG_H;
+  // Match the shape of the area the kid is drawn into (long side 448):
+  // tall picture = 252x448, wide = 448x252, a 4:3 webcam box = 448x336.
+  setAspect(aspect) {
+    const w = aspect >= 1 ? SEG_H : Math.round(SEG_H * aspect);
+    const h = aspect >= 1 ? Math.round(SEG_H / aspect) : SEG_H;
+    if (w === this.input.width && h === this.input.height) return;
+    this.input.width = w;
+    this.input.height = h;
     this.hasMask = false;
   }
 

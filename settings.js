@@ -41,6 +41,32 @@ export const DEFAULTS = {
       'Best channel ever 👍',
     ],
   },
+  live: {
+    channel: 'SuperGamerKid',
+    chatters: [
+      'Grandma', 'Grandpa', 'Mom', 'Dad', 'Uncle', 'The Dog',
+      'PizzaNinja42', 'xX_DinoKing_Xx', 'BananaBoss', 'LaserLlama',
+      'WaffleWizard', 'TacoTurtle', 'SockMonster7', 'NoodleHero',
+    ],
+    messages: [
+      'LETS GOOO 🔥',
+      'nice jump!!',
+      'GG',
+      'lol 😂',
+      'W streamer',
+      'can you say hi to me?',
+      'that was EPIC',
+      'so many coins 🪙',
+      'first time here, love it!',
+      'how are you so good',
+      'best stream ever ⭐',
+      'ooh that was close',
+      'go go go!!',
+      'wave at the camera 👋',
+      '10/10',
+      'can I play next?',
+    ],
+  },
 };
 
 // Default limit for one-per-line lists in Settings (a textarea's data-list can override it).
